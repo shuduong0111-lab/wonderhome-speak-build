@@ -31,6 +31,7 @@ import {
   SKILLS,
 } from "./data/unit5Data.js";
 import { UI_STRINGS, fmtStr } from "./data/uiStrings.js";
+import { ROOM_DEFS, ROOM_ITEMS, ROOM_FILTERS, STARTER_LAYOUT, GARDEN_LIGHTS } from "./data/rooms.js";
 
 /* ---------------------------------------------------------------------------
    1. SUPABASE
@@ -4006,13 +4007,8 @@ function Round6({ onFinish }) {
 /* ---------------------------------------------------------------------------
    18. PHÒNG: ảnh nền thật (public/room-bg.png, public/rooms/*) hoặc SVG isometric
    --------------------------------------------------------------------------- */
-const ROOMS = [
-  { id: "living", name: "Phòng Khách", price: 120, icon: "🛋️", images: ["/room-bg.png"] },
-  { id: "study", name: "Phòng Học", price: 150, icon: "📚", images: ["/room-bg.png"] },
-  { id: "kitchen", name: "Nhà Bếp", price: 200, icon: "🍳", images: ["/room-bg.png"] },
-  { id: "explore", name: "Phòng Thám Hiểm", price: 0, icon: "🧭", images: ["/room-bg.png"] },
-  { id: "garden", name: "Vườn Cây", price: 250, icon: "🌳", images: ["/room-bg.png"] },
-];
+/* 5 phòng: cấu hình chung ở src/data/rooms.js (ảnh nền, mặt nạ tường, giá, đồ riêng, bố cục mẫu) */
+const ROOMS = ROOM_DEFS.map((r) => ({ ...r, name: r.vi, images: [r.bg] }));
 /* Thứ tự hiển thị 5 icon phòng (không ghi Unit). Ảnh icon: public/icons/room_<id>.png; thiếu ảnh → icon nét mảnh */
 const ROOM_ORDER = ["living", "study", "kitchen", "explore", "garden"];
 function RoomIcon({ id, size = 34 }) {
@@ -4196,12 +4192,12 @@ const WALL_TINTS = [
   { id: "lavender", vi: "Tím lavender", en: "Lavender", color: "#D9CBF2", page: "#F6F2FD" },
 ];
 const WALL_BY_ID = Object.fromEntries(WALL_TINTS.map((w) => [w.id, w]));
-function WallTint({ id }) {
+function WallTint({ id, room }) {
   const w = WALL_BY_ID[id];
-  if (!w?.color) return null;
+  if (!w?.color || !room?.wallMask) return null;
   /* Chỉ tô phần tường bên trong phòng: mặt nạ room-wall-mask.png (cùng tỉ lệ 1700×995 với ảnh phòng)
      loại trừ sàn gỗ, cửa sổ, ván ốp và mọi thứ ngoài khung phòng. Nằm dưới đồ nội thất (z-1). */
-  const mask = "url(/room-wall-mask.png) center / 100% 100% no-repeat";
+  const mask = `url(${room.wallMask}) center / 100% 100% no-repeat`;
   return (
     <div
       aria-hidden
@@ -4211,14 +4207,23 @@ function WallTint({ id }) {
   );
 }
 
+/* Ánh sáng cho phòng ngoài trời (Vườn): phủ đúng hình ảnh vườn, không tràn ra nền */
+const LIGHT_BY_ID = Object.fromEntries(GARDEN_LIGHTS.map((g) => [g.id, g]));
+function GardenLight({ id, room }) {
+  const o = LIGHT_BY_ID[id]?.overlay;
+  if (!o || !room?.bg) return null;
+  const mask = `url(${room.bg}) center / contain no-repeat`;
+  return <div aria-hidden className="pointer-events-none absolute inset-0 z-[1]" style={{ ...o, WebkitMask: mask, mask }} />;
+}
+
 /** Phòng: ảnh nền + đồ trang trí + (Phòng Thám Hiểm) 6 vật phẩm Unit 5.
     Chế độ Sắp xếp: kéo thả MỌI món (6 vật phẩm đã mở + đồ mua), phóng to/thu nhỏ, lật.
     Vị trí vật phẩm cốt lõi lưu trong layout dưới dạng { uid: "core-n", core: n, x, y, s, f }. */
-function ExplorerRoom({ stars, onOpen, layout = [], arranging = false, onLayoutChange, sel, setSel, onAvatarClick, room = ROOMS[3], core = true, wall }) {
+function ExplorerRoom({ stars, onOpen, layout = [], arranging = false, onLayoutChange, sel, setSel, onAvatarClick, room = ROOMS[3], core = true, wall, light, allOpen = false }) {
   const { L } = useLang();
   const avatar = useContext(AvatarCtx);
   const pass = UNIT5_META.passStars;
-  const unlocked = (n) => n === 1 || (stars[n - 1] || 0) >= pass;
+  const unlocked = (n) => allOpen || n === 1 || (stars[n - 1] || 0) >= pass;
   const current = UNIT5_ROUNDS.find((r) => unlocked(r.id) && !(stars[r.id] >= 1))?.id;
   const boxRef = useRef(null);
   const drag = useRef(null);
@@ -4289,7 +4294,7 @@ function ExplorerRoom({ stars, onOpen, layout = [], arranging = false, onLayoutC
   return (
     <div ref={boxRef} className={`relative isolate mx-auto w-full touch-none select-none ${arranging ? "cursor-move" : "cursor-pointer"}`} style={{ aspectRatio: "1700 / 995" }}>
       <RoomBackdrop room={room} />
-      <WallTint id={wall} />
+      {room.outdoor ? <GardenLight id={light} room={room} /> : <WallTint id={wall} room={room} />}
       {/* lớp sàn: bấm để nhân vật đi tới (hoặc bỏ chọn khi đang sắp xếp) */}
       <div className="absolute inset-0 z-[2]" onPointerDown={onFloor} />
       {/* Đồ trang trí do học sinh tự sắp xếp */}
@@ -4306,7 +4311,7 @@ function ExplorerRoom({ stars, onOpen, layout = [], arranging = false, onLayoutC
               bottom: `${it.y}%`,
               width: `${d.w * (it.s || 1)}%`,
               transform: `translateX(-50%) scaleX(${it.f ? -1 : 1})`,
-              zIndex: arranging && dragging === it.uid ? 1000 : 10 + zOf(it.y),
+              zIndex: arranging && dragging === it.uid ? 1000 : Math.max(3, 10 + zOf(it.y) + (it.z || 0)),
             }}
           >
             <DecorArt id={it.id} className="pointer-events-none h-auto w-full drop-shadow-[0_3px_0_rgba(74,53,37,.2)]" />
@@ -4330,7 +4335,7 @@ function ExplorerRoom({ stars, onOpen, layout = [], arranging = false, onLayoutC
             onKeyDown={(e) => e.key === "Enter" && !arranging && onOpen(round.id)}
             title={`${round.id}. ${L(round.item, round.itemEn)} – ${round.title}`}
             className={`group absolute touch-none ${isCur && !arranging ? "wh-bob" : ""} ${arranging ? (movable ? (dragging === it.uid ? "cursor-grabbing" : "cursor-grab") : "pointer-events-none opacity-50") : "cursor-pointer"} ${selRing(it.uid)}`}
-            style={{ left: `${it.x}%`, bottom: `${it.y}%`, width: `${width * (it.s || 1)}%`, transform: "translateX(-50%)", zIndex: arranging && dragging === it.uid ? 1000 : 10 + zOf(it.y) }}
+            style={{ left: `${it.x}%`, bottom: `${it.y}%`, width: `${width * (it.s || 1)}%`, transform: "translateX(-50%)", zIndex: arranging && dragging === it.uid ? 1000 : Math.max(3, 10 + zOf(it.y) + (it.z || 0)) }}
           >
             <img
               src={round.sticker}
@@ -4399,6 +4404,12 @@ function ArrangeBar({ layout, decorOwned, sel, setSel, onChange, onSave, onCance
             <Btn small tone="cream" onClick={() => upd({ f: !cur.f })}>
               ⇋ <TU en="Flip" vi="Lật" />
             </Btn>
+            <Btn small tone="cream" onClick={() => upd({ z: Math.min(200, (cur.z || 0) + 20) })}>
+              ⬆ <TU en="Bring forward" vi="Đưa lên trước" />
+            </Btn>
+            <Btn small tone="cream" onClick={() => upd({ z: Math.max(-120, (cur.z || 0) - 20) })}>
+              ⬇ <TU en="Send back" vi="Đẩy ra sau" />
+            </Btn>
             {!cur.core && (
               <Btn
                 small
@@ -4420,7 +4431,7 @@ function ArrangeBar({ layout, decorOwned, sel, setSel, onChange, onSave, onCance
           💾 <TU en="Save layout" vi="Lưu bố cục" />
         </Btn>
       </div>
-      <div className="mt-1 text-sm font-bold text-[#8A6D52]"><TU en="Drag any item, including the 6 unlocked Unit 5 items · select one to resize or flip it." vi="Kéo thả mọi món đồ, kể cả 6 vật phẩm đã mở · chọn một món để phóng to/thu nhỏ hoặc lật." /></div>
+      <div className="mt-1 text-sm font-bold text-[#8A6D52]"><TU en="Drag any item, including the 6 unlocked Unit 5 items · select one to resize, flip or change its layer." vi="Kéo thả mọi món đồ, kể cả 6 vật phẩm đã mở · chọn một món để phóng to/thu nhỏ, lật hoặc đổi lớp." /></div>
       <div className="mt-2 flex gap-2 overflow-x-auto pb-1">
         {available.length === 0 && <div className="rounded-xl bg-[#F5E6D3] px-3 py-2 text-sm font-bold"><TU en="Storage is empty – buy decor in the 🛍️ Shop or open a blind box!" vi="Kho đang trống – mua đồ ở Cửa hàng hoặc mở Túi mù nhé!" /></div>}
         {available.map((d) => (
@@ -4429,7 +4440,8 @@ function ArrangeBar({ layout, decorOwned, sel, setSel, onChange, onSave, onCance
             type="button"
             onClick={() => {
               const uid = `${d.id}-${Date.now()}`;
-              onChange([...layout, { uid, id: d.id, x: 50, y: 22, s: 1, f: false }]);
+              const sp = starterSpot(d.id);
+              onChange([...layout, { uid, id: d.id, x: sp ? sp.x : 50, y: sp ? sp.y : 22, s: 1, f: false, z: sp ? sp.z || 0 : 0 }]);
               setSel(uid);
               sfx("pop");
             }}
@@ -4495,7 +4507,11 @@ const DECOR = [
   { id: "rug_round", name: "Thảm tròn", en: "Round rug", cat: "rugs", price: 50, w: 14, img: "/items/rug_round_fluffy.png", hidden: true },
   { id: "beanbag", name: "Gối lười", en: "Bean bag", cat: "rugs", price: 60, w: 8, img: "/items/beanbag_sofa.png", hidden: true },
 ];
+DECOR.push(...ROOM_ITEMS);
 const DECOR_BY_ID = Object.fromEntries(DECOR.map((d) => [d.id, d]));
+/* Vị trí đẹp sẵn của một món (lấy từ bố cục mẫu) */
+const STARTER_SPOT = Object.fromEntries(Object.values(STARTER_LAYOUT).flat().map((l) => [l.id, l]));
+const starterSpot = (id) => STARTER_SPOT[id] || null;
 const BLIND_BOX_PRICE = 80;
 
 function DecorArt({ id, className = "" }) {
@@ -4569,10 +4585,14 @@ const WARD_TABS = [
   ["wall", { vi: "Màu tường & Nền", en: "Wall & background" }],
 ];
 
-function Wardrobe({ avatar, owned, coins, totalStars, onSave, onAutoSave, onBuy, onClose, decorOwned = {}, onBlindBox, wall, onWall }) {
+function Wardrobe({ avatar, owned, coins, totalStars, onSave, onAutoSave, onBuy, onClose, decorOwned = {}, onBlindBox, wall, onWall, roomId = "explore", light, onLight }) {
   const [a, setA] = useState(() => normAvatar(avatar));
   const [tab, setTab] = useState("outfit");
   const [cat, setCat] = useState("plants");
+  /* Lọc Nội thất theo phòng: mặc định là phòng học sinh đang đứng */
+  const [roomF, setRoomF] = useState("current");
+  const decorRoom = roomF === "current" ? roomId : roomF;
+  const curRoom = ROOMS.find((r) => r.id === roomId) || ROOMS[3];
   const [reveal, setReveal] = useState(null);
   const [fx, setFx] = useState(0);
   const { t, L } = useLang();
@@ -4752,8 +4772,18 @@ function Wardrobe({ avatar, owned, coins, totalStars, onSave, onAutoSave, onBuy,
           )}
           {(tab === "decor" || tab === "pet") && (
             <>
+              {tab === "decor" && (
+                <div className="mb-2 flex flex-wrap items-center gap-1.5">
+                  <span className="mr-1 text-xs font-bold uppercase tracking-wide text-[#8A6D52]">{L("Phòng", "Room")}</span>
+                  {["current", ...ROOM_FILTERS].map((id) => (
+                    <button key={id} type="button" onClick={() => setRoomF(id)} className={`rounded-full border px-3 py-1 text-sm font-bold ${roomF === id ? "border-[#B99572] bg-[#F3E4CF]" : "border-[#E3D2BC] bg-white"}`}>
+                      {id === "current" ? L(`Phòng hiện tại · ${t(`room_${roomId}`)}`, `This room · ${t(`room_${roomId}`)}`) : t(`room_${id}`)}
+                    </button>
+                  ))}
+                </div>
+              )}
               {tab === "decor" ? (
-                <div className="mb-2 flex flex-wrap gap-1.5">
+                decorRoom === "explore" && <div className="mb-2 flex flex-wrap gap-1.5">
                   {DECOR_CATS.filter((c) => c.id !== "pets").map((c) => (
                     <button key={c.id} type="button" onClick={() => setCat(c.id)} className={`rounded-full border px-3 py-1 text-sm font-bold ${cat === c.id ? "border-[#B99572] bg-[#F3E4CF]" : "border-[#E3D2BC] bg-white"}`}>
                       {stripEmoji(t(`cat_${c.id}`))}
@@ -4764,12 +4794,12 @@ function Wardrobe({ avatar, owned, coins, totalStars, onSave, onAutoSave, onBuy,
                 <div className="mb-1 mt-4 text-xs font-bold uppercase tracking-wide text-[#8A6D52]">{L("Sống trong phòng", "Lives in your room")}</div>
               )}
               <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-4">
-                {DECOR.filter((d) => (tab === "pet" ? d.cat === "pets" : d.cat === cat) && !d.hidden).map((d) => (
+                {DECOR.filter((d) => (tab === "pet" ? d.cat === "pets" : decorRoom === "explore" ? d.cat === cat : d.room === decorRoom) && !d.hidden).map((d) => (
                   <div key={d.id} className="rounded-2xl border border-[#E3D2BC] bg-white p-2 text-center">
                     <DecorArt id={d.id} className="mx-auto h-20 w-full" />
                     <div className="text-[13px] font-extrabold leading-tight">{L(d.name, d.en)}</div>
                     <div className="text-xs font-bold text-[#8A6D52]">{L(`Trong phòng: ${decorOwned[d.id] || 0}`, `In your rooms: ${decorOwned[d.id] || 0}`)}</div>
-                    <Btn small keepIcon tone="cream" className="mt-1 w-full" disabled={coins < d.price} onClick={() => onBuy({ ...d, kind: "decor" }, "coins")}>
+                    <Btn small keepIcon tone="cream" className="mt-1 w-full" disabled={coins < d.price} onClick={() => onBuy({ ...d, kind: "decor", targetRoom: tab === "decor" ? decorRoom : roomId }, "coins")}>
                       {L(`Mua · ${d.price} xu`, `Buy · ${d.price}`)}
                     </Btn>
                   </div>
@@ -4796,9 +4826,33 @@ function Wardrobe({ avatar, owned, coins, totalStars, onSave, onAutoSave, onBuy,
               )}
             </>
           )}
-          {tab === "wall" && (
+          {tab === "wall" && curRoom.outdoor && (
             <div>
-              <div className="mb-2 text-sm font-bold text-[#8A6D52]">{L("Chọn một tông màu nhẹ cho tường phòng và nền xung quanh. Nét vẽ tay vẫn giữ nguyên.", "Pick a soft tone for your room walls and background. The hand-drawn lines stay clear.")}</div>
+              <div className="mb-2 text-sm font-bold text-[#8A6D52]">{L("Vườn ở ngoài trời nên không đổi màu tường. Chọn ánh sáng cho khu vườn nhé.", "The garden is outdoors, so it has no walls to paint. Pick the light for your garden.")}</div>
+              <div className="grid grid-cols-3 gap-2">
+                {GARDEN_LIGHTS.map((g) => (
+                  <button
+                    key={g.id}
+                    type="button"
+                    onClick={() => {
+                      sfx("ting");
+                      onLight && onLight(g.id);
+                    }}
+                    className={`rounded-2xl border p-2 text-center transition ${(light || "sunny") === g.id ? "border-[#B99572] bg-[#F3E4CF]" : "border-[#E3D2BC] bg-white hover:bg-[#FBF3E6]"}`}
+                  >
+                    <div className="relative mx-auto h-16 w-full overflow-hidden rounded-xl border border-[#EFE3D3]">
+                      <img src={curRoom.bg} alt="" className="h-full w-full object-cover" draggable={false} />
+                      {g.overlay && <div className="absolute inset-0" style={g.overlay} />}
+                    </div>
+                    <div className="mt-1 text-sm font-bold">{L(g.vi, g.en)}</div>
+                  </button>
+                ))}
+              </div>
+            </div>
+          )}
+          {tab === "wall" && !curRoom.outdoor && (
+            <div>
+              <div className="mb-2 text-sm font-bold text-[#8A6D52]">{L("Chọn một tông màu nhẹ cho tường phòng. Nét vẽ tay vẫn giữ nguyên.", "Pick a soft tone for your room walls. The hand-drawn lines stay clear.")}</div>
               <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
                 {WALL_TINTS.map((wt) => (
                   <button
@@ -4811,8 +4865,10 @@ function Wardrobe({ avatar, owned, coins, totalStars, onSave, onAutoSave, onBuy,
                     className={`rounded-2xl border p-2 text-center transition ${(wall || "none") === wt.id ? "border-[#B99572] bg-[#F3E4CF]" : "border-[#E3D2BC] bg-white hover:bg-[#FBF3E6]"}`}
                   >
                     <div className="relative mx-auto h-16 w-full overflow-hidden rounded-xl border border-[#EFE3D3]">
-                      <img src="/room-bg.png" alt="" className="h-full w-full object-cover" draggable={false} />
-                      {wt.color && <div className="absolute inset-0" style={{ background: wt.color, mixBlendMode: "multiply", opacity: 0.42 }} />}
+                      <div className="relative h-full w-full">
+                        <img src={curRoom.bg} alt="" className="absolute inset-0 h-full w-full object-contain" draggable={false} />
+                        {wt.color && <div className="absolute inset-0" style={{ background: wt.color, mixBlendMode: "multiply", opacity: 0.42, WebkitMask: `url(${curRoom.wallMask}) center / contain no-repeat`, mask: `url(${curRoom.wallMask}) center / contain no-repeat` }} />}
+                      </div>
                     </div>
                     <div className="mt-1 text-sm font-bold">{L(wt.vi, wt.en)}</div>
                   </button>
@@ -5799,7 +5855,7 @@ function MapPlaceScene({ place, stars, locked, onStart, onBack }) {
   );
 }
 
-function AreaMap({ stars, levelUnlocked, onOpenLevel, onWorld, onVisit, bar, tint }) {
+function AreaMap({ stars, levelUnlocked, onOpenLevel, onWorld, onVisit, bar, tint, allOpen = false }) {
   const { L } = useLang();
   const avatar = useContext(AvatarCtx);
   const startId = LS.get("wh5:mapAt", "square");
@@ -5813,8 +5869,8 @@ function AreaMap({ stars, levelUnlocked, onOpenLevel, onWorld, onVisit, bar, tin
   const ringOpen = {
     1: true,
     2: true,
-    3: (stars[1] || 0) >= 2 && (stars[2] || 0) >= 2,
-    4: (stars[3] || 0) >= 1 && (stars[4] || 0) >= 1,
+    3: allOpen || ((stars[1] || 0) >= 2 && (stars[2] || 0) >= 2),
+    4: allOpen || ((stars[3] || 0) >= 1 && (stars[4] || 0) >= 1),
   };
   const ringNeed = {
     3: L("Cần đạt từ 2⭐ ở Level 1 và Level 2", "Needs 2⭐ or more in Level 1 and Level 2"),
@@ -6486,6 +6542,15 @@ export default function App() {
     }
   });
   const role = isTeacher ? "teacher" : isDemoMode ? "demo" : "student";
+  /* Demo & Giáo viên: "Xem hết" mở sẵn mọi phòng, đồ mẫu, vòng bản đồ, Level.
+     Chỉ là lớp hiển thị – KHÔNG ghi gì vào tiến trình / Supabase của học sinh. */
+  const viewAllAllowed = isDemoMode || isTeacher || pinUnlocked;
+  const [viewAllPref, setViewAllPref] = useState(() => LS.get("wh_view_all", true));
+  const viewAll = viewAllAllowed && viewAllPref !== false;
+  const setViewAll = (v) => {
+    LS.set("wh_view_all", v);
+    setViewAllPref(v);
+  };
   const canUseDemoButton = role === "teacher" || pinUnlocked;
   const demoAccess = useMemo(() => ({ canUseDemoButton, isStudent: role === "student" }), [canUseDemoButton, role]);
 
@@ -6727,7 +6792,7 @@ export default function App() {
     for (let n = 1; n <= 6; n++) s[n] = progress.unit5?.[`r${n}`]?.stars || 0;
     return s;
   }, [progress]);
-  const unlocked = (n) => n === 1 || stars[n - 1] >= UNIT5_META.passStars;
+  const unlocked = (n) => viewAll || n === 1 || stars[n - 1] >= UNIT5_META.passStars;
   const total = Object.values(stars).reduce((a, b) => a + b, 0);
 
   /* Từ Bản đồ khu vực: bấm Bắt đầu → vào thẳng câu hỏi (không qua thẻ luật, không đi bộ lần 2) */
@@ -6769,12 +6834,21 @@ export default function App() {
     const coins = progress.coins ?? 0;
     if (it.kind === "decor") {
       if (coins < it.price) return false;
-      // mua xong đặt ngay vào phòng đang xem (kéo thả lại được trong Sắp xếp phòng)
-      const rid = roomsOpen.includes(roomId) ? roomId : "explore";
-      const lay = [...layoutOf(rid), { uid: `${it.id}-${Date.now()}`, id: it.id, x: 40 + Math.random() * 25, y: 14 + Math.random() * 8, s: 1, f: false }];
-      update({ coins: coins - it.price, decor: { ...progress.decor, [it.id]: (progress.decor?.[it.id] || 0) + 1 }, ...layoutPatch(rid, lay) });
+      // mua xong đặt ngay vào đúng phòng của món đồ (hoặc phòng đang lọc), ở vị trí đẹp sẵn; kéo thả lại trong Sắp xếp phòng
+      const want = it.targetRoom || it.room || roomId;
+      const owned = { ...progress.decor, [it.id]: (progress.decor?.[it.id] || 0) + 1 };
+      if (!roomsOpen.includes(want)) {
+        update({ coins: coins - it.price, decor: owned });
+        sfx("coin");
+        say(L(`Đã mua ${it.name} và cất vào kho. Mở ${t(`room_${want}`)} để bày nhé!`, `Bought ${it.en} and put it in storage. Open the ${t(`room_${want}`)} to place it!`));
+        return true;
+      }
+      const sp = starterSpot(it.id);
+      const base = shownLayout(want);
+      const lay = [...base, { uid: `${it.id}-${Date.now()}`, id: it.id, x: sp ? sp.x + (base.some((l) => l.id === it.id) ? 6 : 0) : 40 + Math.random() * 25, y: sp ? sp.y : 14 + Math.random() * 8, s: 1, f: false, z: sp ? sp.z || 0 : 0 }];
+      update({ coins: coins - it.price, decor: owned, ...layoutPatch(want, lay) });
       sfx("coin");
-      say(t("bought", { name: L(it.name, it.en) }));
+      say(t("bought", { name: L(it.name, it.en) }) + (want !== roomId ? ` → ${t(`room_${want}`)}` : ""));
       return true;
     }
     if ((progress.owned || []).includes(it.id)) return true;
@@ -6814,8 +6888,13 @@ export default function App() {
   const layoutOf = (rid, p = progress) => (rid === "explore" ? p.layout || [] : p.unit5?.layouts?.[rid] || []);
   const layoutPatch = (rid, lay, p = progress) => (rid === "explore" ? { layout: lay } : { unit5: { ...p.unit5, layouts: { ...(p.unit5?.layouts || {}), [rid]: lay } } });
   const allPlacedExcept = (rid) => ROOMS.filter((r) => r.id !== rid).flatMap((r) => layoutOf(r.id));
+  /* Demo/GV "Xem hết": phòng chưa có đồ thì hiện sẵn bố cục mẫu đủ 6 món (chỉ hiển thị, không lưu) */
+  const shownLayout = (rid) => {
+    const lay = layoutOf(rid);
+    return viewAll && !lay.some((l) => !l.core) && STARTER_LAYOUT[rid]?.length ? [...lay, ...STARTER_LAYOUT[rid]] : lay;
+  };
   const startArrange = () => {
-    setDraftLayout(layoutOf(roomId));
+    setDraftLayout(shownLayout(roomId));
     setSelDecor(null);
     setArranging(true);
   };
@@ -6825,7 +6904,7 @@ export default function App() {
     setSelDecor(null);
     say(t("savedLayout"));
   };
-  const roomsOpen = ["explore", ...(progress.unit5?.rooms || [])];
+  const roomsOpen = viewAll ? ROOMS.map((r) => r.id) : ["explore", ...(progress.unit5?.rooms || [])];
   const unlockRoom = (r) => {
     const coins = progress.coins ?? 0;
     if (roomsOpen.includes(r.id)) return;
@@ -6839,6 +6918,7 @@ export default function App() {
     say(L(`Đã mở ${t(`room_${r.id}`)}!`, `${t(`room_${r.id}`)} unlocked!`));
   };
   const setWall = (id) => update({ unit5: { ...progress.unit5, wall: id } });
+  const setGardenLight = (id) => update({ unit5: { ...progress.unit5, gardenLight: id } });
 
   const completeRound = async (n, starsOrScore, extra = {}) => {
     const st = n === 6 ? starsOrScore : scoreToStars(starsOrScore);
@@ -7171,12 +7251,27 @@ export default function App() {
         </div>
       </header>
 
+      {viewAllAllowed && (
+        <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-end gap-2 px-3 pt-2 text-xs font-bold text-[#9C8670]">
+          {viewAll && <span className="mr-auto italic opacity-80">{L("Demo · Đã mở khóa tất cả (học sinh vẫn cần tích Sao & Xu)", "Demo · Everything unlocked (students still earn Stars & Coins)")}</span>}
+          <div className="flex overflow-hidden rounded-full border border-[#E3D2BC] bg-white/70">
+            {[
+              [true, L("Xem hết (GV/Demo)", "View all (Teacher/Demo)")],
+              [false, L("Xem như HS", "View as student")],
+            ].map(([v, label]) => (
+              <button key={String(v)} type="button" onClick={() => { setViewAll(v); sfx("tap"); }} className={`px-2.5 py-1 ${viewAll === v ? "bg-[#F3E4CF] text-[#4A3525]" : "text-[#8A6D52]"}`}>
+                {label}
+              </button>
+            ))}
+          </div>
+        </div>
+      )}
       <main className="mx-auto max-w-7xl px-3 pt-4">
         {/* Đi dạo phố & kỳ quan */}
         {outside === "world" && !ActiveRound ? (
-          <WorldMap stars={stars} startAt={progress.region} tint={sunOf(day).tint} bar={dayBar} lockedUnits={lockedUnits} teacherView={isTeacher || pinUnlocked || user.id === TEACHER_VIEW_ID} onEnterUnit={(area) => goOutside(area)} />
+          <WorldMap stars={stars} startAt={progress.region} tint={sunOf(day).tint} bar={dayBar} lockedUnits={lockedUnits} teacherView={viewAll || isTeacher || pinUnlocked || user.id === TEACHER_VIEW_ID} onEnterUnit={(area) => goOutside(area)} />
         ) : outside === "unit5" && !ActiveRound ? (
-          <AreaMap stars={stars} levelUnlocked={unlocked} onOpenLevel={startDirect} onWorld={() => goOutside("world")} onVisit={visitPlace} bar={dayBar} tint={sunOf(day).tint} />
+          <AreaMap stars={stars} allOpen={viewAll} levelUnlocked={unlocked} onOpenLevel={startDirect} onWorld={() => goOutside("world")} onVisit={visitPlace} bar={dayBar} tint={sunOf(day).tint} />
         ) : walkOpen && !ActiveRound ? (
           <WalkWorld placeStars={placeStars} onReward={rewardPlace} onClose={() => setWalkOpen(false)} onHandbook={() => setHandbookTab("vocab")} />
         ) : /* Đang chơi một vòng */
@@ -7277,7 +7372,9 @@ export default function App() {
                           room={room}
                           core={room.id === "explore"}
                           wall={progress.unit5?.wall}
-                          layout={arranging ? draftLayout : layoutOf(room.id)}
+                          light={progress.unit5?.gardenLight}
+                          allOpen={viewAll}
+                          layout={arranging ? draftLayout : shownLayout(room.id)}
                           arranging={arranging}
                           onLayoutChange={setDraftLayout}
                           sel={selDecor}
@@ -7445,6 +7542,9 @@ export default function App() {
           decorOwned={progress.decor || {}}
           wall={progress.unit5?.wall}
           onWall={setWall}
+          roomId={roomId}
+          light={progress.unit5?.gardenLight}
+          onLight={setGardenLight}
           onBlindBox={openBlindBox}
           onSave={saveAvatar}
           onAutoSave={(av) => update({ avatar: av })}

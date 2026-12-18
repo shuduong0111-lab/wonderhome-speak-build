@@ -4528,7 +4528,7 @@ function GardenLight({ id, room }) {
 /* Chỗ đứng mặc định khi vào phòng (bếp: ô gạch trống giữa quầy và tủ lạnh, không khuất sau bàn ăn) */
 const ROOM_SPAWN = { kitchen: { x: 58, y: 31 } };
 
-function ExplorerRoom({ stars, onOpen, layout = [], arranging = false, onLayoutChange, sel, setSel, onAvatarClick, room = ROOMS[3], core = true, wall, light, allOpen = false }) {
+function ExplorerRoom({ sleeping = false, gender, onWake, stars, onOpen, layout = [], arranging = false, onLayoutChange, sel, setSel, onAvatarClick, room = ROOMS[3], core = true, wall, light, allOpen = false }) {
   const { L } = useLang();
   const avatar = useContext(AvatarCtx);
   const pass = UNIT5_META.passStars;
@@ -4668,21 +4668,45 @@ function ExplorerRoom({ stars, onOpen, layout = [], arranging = false, onLayoutC
             className={`group absolute touch-none ${arranging ? (movable ? (dragging === it.uid ? "cursor-grabbing" : "cursor-grab") : "pointer-events-none opacity-50") : "pointer-events-none"} ${selRing(it.uid)}`}
             style={{ left: `${it.x}%`, bottom: `${it.y}%`, width: `${width * (it.s || 1)}%`, transform: "translateX(-50%)", zIndex: arranging && dragging === it.uid ? 1000 : Math.max(3, 10 + zOf(it.y) + (it.z || 0)) }}
           >
-            <img
-              src={round.sticker}
-              alt={L(round.item, round.itemEn)}
-              draggable={false}
-              className="pointer-events-none w-full transition group-hover:scale-105"
-              style={{
-                transform: it.f ? "scaleX(-1)" : undefined,
-                filter: "drop-shadow(0 3px 0 rgba(74,53,37,.3))",
-              }}
-            />
+            {sleeping && round.id === 1 ? (
+              <div className="relative">
+                <style>{SLEEP_CSS}</style>
+                <img src={`/avatars/sleep_${gender === "girl" ? "girl" : "boy"}.png`} alt="" draggable={false} className="pointer-events-none w-full" style={{ animation: "wh-breathe 3.2s ease-in-out infinite", transformOrigin: "50% 100%", filter: "drop-shadow(0 3px 0 rgba(74,53,37,.3))" }} />
+                {[0, 1.1, 2.2].map((d, k) => (
+                  <span key={k} className="pointer-events-none absolute font-title font-black text-[#C9D2FF]" style={{ right: `${12 - k * 4}%`, top: `${-4 - k * 9}%`, fontSize: `clamp(${12 + k * 4}px, ${1.2 + k * 0.4}vw, ${20 + k * 6}px)`, animation: `wh-zzz 3.3s ${d}s ease-out infinite` }}>
+                    Z
+                  </span>
+                ))}
+              </div>
+            ) : (
+              <img
+                src={round.sticker}
+                alt={L(round.item, round.itemEn)}
+                draggable={false}
+                className="pointer-events-none w-full transition group-hover:scale-105"
+                style={{
+                  transform: it.f ? "scaleX(-1)" : undefined,
+                  filter: "drop-shadow(0 3px 0 rgba(74,53,37,.3))",
+                }}
+              />
+            )}
           </div>
         );
       })}
+      {sleeping && (
+        <>
+          <div className="pointer-events-none absolute inset-0 z-[150] rounded-[inherit]" style={{ background: "radial-gradient(ellipse at 28% 55%, rgba(255,214,150,.18), rgba(40,46,110,.42) 60%, rgba(22,24,70,.55))", mixBlendMode: "multiply" }} />
+          <div className="wh-pop absolute right-[3%] top-[4%] z-[160] w-[min(300px,42%)] rounded-2xl border border-[#C9C3E8] bg-[#FFFDF7]/95 p-3 text-[#3B3566] shadow-lg">
+            <div className="font-title text-lg font-extrabold">🌙 {L("Chúc bạn ngủ ngon!", "Good night!")}</div>
+            <div className="mt-1 text-xs font-bold leading-snug sm:text-sm">{L("Sáng mai năng lượng hồi 5/5 và bạn nhận +30 Xu Thưởng Ngủ Ngon.", "Tomorrow your energy refills to 5/5 and you get +30 Good-night coins.")}</div>
+            <Btn tone="brown" className="mt-2 w-full" onClick={onWake}>
+              ☀️ {L("Thức dậy", "Wake up")}
+            </Btn>
+          </div>
+        </>
+      )}
       {/* Nhân vật của học sinh: bấm sàn để đi, bấm vào nhân vật để mở Cửa hàng & Tủ đồ */}
-      <button
+      {!sleeping && <button
         type="button"
         onClick={() => !arranging && !w.walking && onAvatarClick && onAvatarClick()}
         title={L("Cửa hàng & Tủ đồ", "Shop & Wardrobe")}
@@ -4697,7 +4721,7 @@ function ExplorerRoom({ stars, onOpen, layout = [], arranging = false, onLayoutC
         }}
       >
         <AvatarFigure a={avatar} walking={w.walking} facing={w.facing} className="w-full drop-shadow-[0_3px_0_rgba(74,53,37,.3)]" />
-      </button>
+      </button>}
     </div>
   );
 }
@@ -6672,20 +6696,17 @@ function DayBar({ day, stars, coins, onHandbook, onHome, onSleep, extra, gender,
 /** Màn hình Hết ngày: trời tối dần, tóm tắt sao / xu / địa điểm */
 function EndOfDay({ day, early, onSleep, onCancel, gender, quick = false }) {
   const { L } = useLang();
-  const [sleeping, setSleeping] = useState(false);
+  const [sleeping] = useState(false);
   useEffect(() => {
     if (!quick) return;
-    setSleeping(true);
     sfx("bell");
-    const tm = setTimeout(onSleep, 2600);
-    return () => clearTimeout(tm);
+    onSleep(); // Ngủ nhanh: về thẳng Phòng Ngủ, nằm trên giường
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [quick]);
   const placeName = (id) => (MAP_BY_ID[id] ? `${MAP_BY_ID[id].icon} ${L(MAP_BY_ID[id].vi, MAP_BY_ID[id].en)}` : id);
   const go = () => {
-    setSleeping(true);
     sfx("bell");
-    setTimeout(onSleep, 1600);
+    onSleep(); // về Phòng Ngủ, nằm trên giường tới khi bấm Thức dậy
   };
   return (
     <div className="fixed inset-0 z-[60] flex items-center justify-center p-3" style={{ background: "linear-gradient(180deg, rgba(14,20,60,.92), rgba(40,30,80,.88))", animation: "wh-dusk 1.2s ease-out" }}>
@@ -6896,6 +6917,7 @@ export default function App() {
   const [authError, setAuthError] = useState("");
   const [progress, setProgress] = useState({ unit5: {}, tutorialSeen: false });
   const [roomId, setRoomId] = useState("explore");
+  const [bedSleeping, setBedSleeping] = useState(false); // đang nằm ngủ trên giường (chỉ trong phiên)
   const [active, setActive] = useState(null); // vòng đang chơi
   const [result, setResult] = useState(null);
   const [toast, setToast] = useState("");
@@ -7688,6 +7710,22 @@ export default function App() {
     if (day.places.includes(id)) return;
     update({ day: { ...day, places: [...day.places, id] } });
   };
+  /* Bấm Đi ngủ: về Phòng Ngủ, nhân vật nằm trên giường; chỉ sang ngày mới khi bấm Thức dậy */
+  const goToBed = () => {
+    stopSpeak();
+    setOutside(null);
+    setEndDay(null);
+    setActive(null);
+    setQuickSleep(false);
+    setEnergyOpen(false);
+    setRoomId("explore");
+    setBedSleeping(true);
+    window.scrollTo({ top: 0, behavior: "smooth" });
+  };
+  const wakeUp = () => {
+    setBedSleeping(false);
+    sleep();
+  };
   const sleep = () => {
     const next = { ...progress, coins: (progress.coins ?? 0) + 30, day: newGameDay(day.n + 1), region: "home" };
     setProgress(next);
@@ -7703,7 +7741,7 @@ export default function App() {
   const dayBar = (
     <DayBar day={day} stars={total} coins={progress.coins ?? 0} gender={gender} onEnergy={() => setEnergyOpen(true)} onHandbook={() => setHandbookTab("vocab")} onHome={() => goOutside(null)} onSleep={() => setEndDay("early")} />
   );
-  const showEndDay = endDay || (day.energy <= 0 && !active && !result && !missionFor ? "auto" : null);
+  const showEndDay = bedSleeping ? null : endDay || (day.energy <= 0 && !active && !result && !missionFor ? "auto" : null);
   const placeStars = Object.fromEntries(Object.keys(PLACE_QUESTS).map((id) => [id, progress.unit5?.[`place_${id}`]?.stars || 0]));
   const rewardPlace = (id, res) => {
     const key = `place_${id}`;
@@ -7929,6 +7967,9 @@ export default function App() {
                         <ExplorerRoom
                           stars={stars}
                           onOpen={openRound}
+                          sleeping={bedSleeping && room.id === "explore"}
+                          gender={gender}
+                          onWake={wakeUp}
                           room={room}
                           core={room.id === "explore"}
                           wall={progress.unit5?.wall}
@@ -8079,7 +8120,7 @@ export default function App() {
         />
       )}
       {handbookTab && <Handbook initial={handbookTab} onClose={() => setHandbookTab(null)} />}
-      {(showEndDay || quickSleep) && <EndOfDay day={day} gender={gender} quick={quickSleep} early={showEndDay === "early" && day.energy > 0} onSleep={sleep} onCancel={() => setEndDay(null)} />}
+      {!bedSleeping && (showEndDay || quickSleep) && <EndOfDay day={day} gender={gender} quick={quickSleep} early={showEndDay === "early" && day.energy > 0} onSleep={goToBed} onCancel={() => setEndDay(null)} />}
       {energyOpen && (
         <EnergyInfo
           energy={day.energy}

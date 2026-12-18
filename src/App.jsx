@@ -31,6 +31,8 @@ import {
   SKILLS,
 } from "./data/unit5Data.js";
 import { UI_STRINGS, fmtStr } from "./data/uiStrings.js";
+import { LEVEL_TEACHER, SCREEN_TEACHER, TEACHER_INTRO } from "./data/teachers.js";
+import { REGION_MAP_IMG, REGION_PLACES, REGION_TRAIL, LEVELS, LEVEL_OF_PLACE } from "./data/levels.js";
 import { ROOM_DEFS, ROOM_ITEMS, ROOM_FILTERS, STARTER_LAYOUT, GARDEN_LIGHTS } from "./data/rooms.js";
 
 /* ---------------------------------------------------------------------------
@@ -3547,7 +3549,7 @@ function Handbook({ onClose, initial = "vocab" }) {
   return (
     <Modal wide title={tr("handbook")} onClose={onClose}>
       <div className="mb-3">
-        <TeacherSay small teacher="khanh">
+        <TeacherSay small teacher={SCREEN_TEACHER.handbook}>
           {tr("hb_coach")}
         </TeacherSay>
       </div>
@@ -3598,7 +3600,7 @@ function Handbook({ onClose, initial = "vocab" }) {
       )}
       {tab === "pron" && (
         <div className="space-y-3">
-          <TeacherSay small teacher="khanh">
+          <TeacherSay small teacher={SCREEN_TEACHER.handbook}>
             {th.intro}
           </TeacherSay>
           <div className="grid gap-3 md:grid-cols-2">
@@ -3948,7 +3950,7 @@ function Round6({ onFinish }) {
           </SceneStage>
         </div>
         <div className="flex-1">
-          <TeacherSay teacher="susu">
+          <TeacherSay teacher={LEVEL_TEACHER[6]}>
             <TU en={round6.taskEn} vi={round6.task} />
             <div className="mt-1 text-xs text-[#8A6D52]">⭐ <TU en={round6.starRuleEn} vi={round6.starRule} /></div>
           </TeacherSay>
@@ -5117,7 +5119,7 @@ function Tutorial({ onClose, user, needClass }) {
   ];
   return (
     <Modal title={t("tutTitle")} onClose={null}>
-      <TeacherSay teacher="khanh" small>
+      <TeacherSay teacher={SCREEN_TEACHER.welcome} small>
         {t("tutHi", { name: user.name })}
       </TeacherSay>
       <ul className="mt-3 space-y-2">
@@ -5887,86 +5889,71 @@ function MapPlaceScene({ place, stars, locked, onStart, onBack }) {
   );
 }
 
-function AreaMap({ stars, levelUnlocked, onOpenLevel, onWorld, onVisit, bar, tint, allOpen = false }) {
+/** Bản đồ khu vực Unit 5 – ngang 16:9 + cột chú thích Level 1 → 6 (không khóa cứng Level) */
+function AreaMap({ stars, onOpenLevel, onWorld, onVisit, bar, tint }) {
   const { L } = useLang();
   const avatar = useContext(AvatarCtx);
-  const startId = LS.get("wh5:mapAt", "square");
-  const start = MAP_BY_ID[startId] || MAP_PLACES[0];
-  const w = useWalker({ x: start.x, y: start.y });
-  const [at, setAt] = useState(start.id);
+  const P = (id) => ({ ...MAP_BY_ID[id], ...REGION_PLACES[id], level: LEVEL_OF_PLACE[id] });
+  const startId = REGION_PLACES[LS.get("wh5:mapAt", "station")] ? LS.get("wh5:mapAt", "station") : "station";
+  const w = useWalker({ x: REGION_PLACES[startId].x, y: REGION_PLACES[startId].y });
+  const [at, setAt] = useState(startId);
   const [inside, setInside] = useState(null);
-  const [msg, setMsg] = useState("");
+  const nextN = (LEVELS.find((l) => !(stars[l.n] >= 1)) || LEVELS[5]).n;
+  const [sel, setSel] = useState(nextN);
+  const [warn, setWarn] = useState("");
   const busy = useRef(false);
-
-  const ringOpen = {
-    1: true,
-    2: true,
-    3: allOpen || ((stars[1] || 0) >= 2 && (stars[2] || 0) >= 2),
-    4: allOpen || ((stars[3] || 0) >= 1 && (stars[4] || 0) >= 1),
-  };
-  const ringNeed = {
-    3: L("Cần đạt từ 2⭐ ở Level 1 và Level 2", "Needs 2⭐ or more in Level 1 and Level 2"),
-    4: L("Hoàn thành Vòng 3 (Level 3 và Level 4)", "Finish Ring 3 (Level 3 and Level 4)"),
-  };
-  const stateOf = (p) => (!ringOpen[p.ring] || !levelUnlocked(p.level) ? "locked" : (stars[p.level] || 0) >= 1 ? "done" : "todo");
-  // điểm dùng cho hướng dẫn Spotlight: địa điểm đang mở đầu tiên (ưu tiên chưa làm) và địa điểm khóa đầu tiên
-  const tourFirst = (MAP_PLACES.find((p) => stateOf(p) === "todo") || MAP_PLACES.find((p) => stateOf(p) !== "locked"))?.id;
-  const tourLocked = MAP_PLACES.find((p) => stateOf(p) === "locked")?.id;
 
   useEffect(() => {
     Ambient.setScene("forest");
     return () => Ambient.setScene("room");
   }, []);
 
-  const go = (p) => {
-    if (busy.current) return;
-    if (stateOf(p) === "locked") {
-      sfx("bad");
-      setMsg(!ringOpen[p.ring] ? `🚧 ${L(MAP_RINGS[p.ring - 1].vi, MAP_RINGS[p.ring - 1].en)}: ${ringNeed[p.ring]}` : L(`🔒 Level ${p.level} chưa mở – hãy đạt ${UNIT5_META.passStars}⭐ ở Level ${p.level - 1} trước nhé.`, `🔒 Level ${p.level} is locked – get ${UNIT5_META.passStars}⭐ in Level ${p.level - 1} first.`));
+  const start = (n, placeId) => {
+    if (n === 6 && !(stars[5] >= 1) && warn !== "l6") {
+      setWarn("l6");
+      sfx("tap");
       return;
     }
-    setMsg("");
-    const pts = mapPath(MAP_BY_ID[at], p).slice(1);
+    setWarn("");
+    onOpenLevel(n, placeId || LEVELS[n - 1].places[0]);
+  };
+  // đi theo đường mòn tới địa điểm rồi mở cảnh bên trong
+  const go = (id) => {
+    if (busy.current) return;
+    setSel(LEVEL_OF_PLACE[id]);
+    const i0 = REGION_TRAIL.indexOf(at);
+    const i1 = REGION_TRAIL.indexOf(id);
+    const step = i1 >= i0 ? 1 : -1;
+    const pts = [];
+    for (let i = i0 + step; step > 0 ? i <= i1 : i >= i1; i += step) pts.push(REGION_PLACES[REGION_TRAIL[i]]);
     busy.current = true;
-    const next = (i) => {
-      if (i >= pts.length) {
+    const next = (k) => {
+      if (k >= pts.length) {
         busy.current = false;
-        setAt(p.id);
-        LS.set("wh5:mapAt", p.id);
-        onVisit && onVisit(p.id);
+        setAt(id);
+        LS.set("wh5:mapAt", id);
+        onVisit && onVisit(id);
         sfx("bell");
-        setInside(p.id);
+        setInside(id);
         return;
       }
-      w.walkTo(pts[i].x, pts[i].y, () => next(i + 1));
+      w.walkTo(pts[k].x, pts[k].y, () => next(k + 1));
     };
     next(0);
   };
 
   if (inside) {
-    const p = MAP_BY_ID[inside];
+    const p = P(inside);
     return (
       <Panel className="p-3 md:p-5">
         {bar}
-        <MapPlaceScene place={p} stars={stars[p.level] || 0} locked={stateOf(p) === "locked"} onBack={() => setInside(null)} onStart={() => onOpenLevel(p.level, p.id)} />
+        <MapPlaceScene place={p} stars={stars[p.level] || 0} locked={false} onBack={() => setInside(null)} onStart={() => start(p.level, p.id)} />
       </Panel>
     );
   }
 
-  /* Đường mòn mảnh nối các địa điểm lần lượt theo từng vòng (không vẽ nan hoa về một điểm) */
-  const segs = [];
-  for (let i = 1; i < MAP_TRAIL.length; i++) {
-    const a = MAP_BY_ID[MAP_TRAIL[i - 1]];
-    const b = MAP_BY_ID[MAP_TRAIL[i]];
-    segs.push({ a, b, open: ringOpen[b.ring] && ringOpen[a.ring] });
-  }
-
-  const ringLine = (r) =>
-    ringOpen[r.id]
-      ? L(`Vòng ${r.id}: Đang mở`, `Ring ${r.id}: Open`)
-      : r.id === 3
-      ? L("Vòng 3: Khóa – cần ≥ 2★ ở Vòng 1–2", "Ring 3: Locked – needs ≥ 2★ in Rings 1–2")
-      : L("Vòng 4: Khóa – xong Vòng 3", "Ring 4: Locked – finish Ring 3");
+  const trail = REGION_TRAIL.map((id) => `${REGION_PLACES[id].x},${REGION_PLACES[id].y}`).join(" ");
+  const tName = (id) => L(TEACHERS[id].name, TEACHERS[id].nameEn);
   return (
     <Panel className="p-3 md:p-4">
       {bar}
@@ -5976,82 +5963,91 @@ function AreaMap({ stars, levelUnlocked, onOpenLevel, onWorld, onVisit, bar, tin
           {L("Bản đồ Vùng đất", "Land map")}
         </Btn>
       </div>
-      <div className="grid gap-3 lg:grid-cols-[minmax(0,1fr)_240px]">
-        <div>
-          {/* khung chữ nhật full viền: ảnh bản đồ ở giữa, hai bên là chính bản đồ làm mờ (không để trống) */}
-          <div className="relative w-full select-none overflow-hidden rounded-2xl border border-[#CDB59A] bg-[#CFE7D8] aspect-[3/4] sm:aspect-[4/3] lg:aspect-auto lg:h-[min(74vh,700px)]">
-            <img src={MAP_IMG} alt="" aria-hidden="true" draggable={false} className="pointer-events-none absolute inset-0 h-full w-full scale-105 object-cover blur-[5px]" />
-            <div className="pointer-events-none absolute inset-0 bg-[#F6EBDC]/35" />
-            <div className="relative mx-auto h-full max-w-full shadow-[0_0_40px_rgba(74,53,37,.25)]" style={{ aspectRatio: "3 / 4" }}>
-              <img src={MAP_IMG} alt="Unit 5 map" draggable={false} className="pointer-events-none absolute inset-0 h-full w-full object-cover" />
+      <div className="mx-auto grid w-full max-w-[1400px] grid-cols-1 items-start gap-4 lg:grid-cols-[minmax(0,1fr)_320px]">
+        <div className="min-w-0">
+          <div className="wh-hscroll -mx-1 overflow-x-auto px-1 pb-1 md:overflow-visible">
+            <div className="relative aspect-[16/9] w-full min-w-[680px] select-none overflow-hidden rounded-2xl border border-[#CDB59A] md:min-w-0">
+              <img src={REGION_MAP_IMG} alt="Unit 5 map" draggable={false} className="pointer-events-none absolute inset-0 h-full w-full object-fill" />
               {tint && <div className="pointer-events-none absolute inset-0 z-[5] transition-colors duration-1000" style={{ background: tint }} />}
-              {/* sương mù che các vòng đang khóa */}
-              {!ringOpen[4] && <div className="pointer-events-none absolute inset-x-0 top-0 h-[52%] bg-gradient-to-b from-white/75 via-white/60 to-white/0 backdrop-blur-[2px]" />}
-              {!ringOpen[3] && <div className="pointer-events-none absolute inset-x-0 top-[48%] h-[22%] bg-gradient-to-b from-white/0 via-white/55 to-white/10 backdrop-blur-[1.5px]" />}
-              {/* đường đi */}
-              <svg className="pointer-events-none absolute inset-0 h-full w-full" viewBox="0 0 100 100" preserveAspectRatio="none">
-                {segs.map((sg, i) => (
-                  <line key={i} x1={sg.a.x} y1={sg.a.y} x2={sg.b.x} y2={sg.b.y} stroke={sg.open ? "#FFF4DE" : "#9A8B7A"} strokeWidth="2.5" strokeDasharray={sg.open ? "2 8" : "1 7"} strokeLinecap="round" vectorEffect="non-scaling-stroke" opacity={sg.open ? 0.95 : 0.7} />
-                ))}
+              <svg className="pointer-events-none absolute inset-0 z-[6] h-full w-full" viewBox="0 0 100 100" preserveAspectRatio="none">
+                <polyline points={trail} fill="none" stroke="#8A6D52" strokeOpacity=".35" strokeWidth="5" strokeLinecap="round" strokeLinejoin="round" vectorEffect="non-scaling-stroke" />
+                <polyline points={trail} fill="none" stroke="#FFF4DE" strokeWidth="2.5" strokeDasharray="2 7" strokeLinecap="round" strokeLinejoin="round" vectorEffect="non-scaling-stroke" />
               </svg>
-              {/* biển chặn đường: đặt ở chỗ trống, không đè địa điểm nào */}
-              {[3, 4].map(
-                (r) =>
-                  !ringOpen[r] && (
-                    <div key={r} className="pointer-events-none absolute z-10 -translate-x-1/2 -translate-y-1/2 whitespace-nowrap rounded-full border border-[#CDB59A] bg-[#FFF8EA]/95 px-2 text-[10px] font-bold leading-5 md:text-xs" style={r === 3 ? { left: "63%", top: "77%" } : { left: "55%", top: "47%" }}>
-                      {L(`Vòng ${r} đang khóa`, `Ring ${r} locked`)}
-                    </div>
-                  )
-              )}
-              {/* địa điểm */}
-              {MAP_PLACES.map((pl) => {
-                const st = stateOf(pl);
+              {REGION_TRAIL.map((id, idx) => {
+                const pl = P(id);
                 const n = stars[pl.level] || 0;
+                const st = n >= 1 ? "done" : "todo";
+                const isSel = sel === pl.level;
                 return (
                   <button
-                    key={pl.id}
+                    key={id}
                     type="button"
-                    data-tour={pl.id === tourFirst ? "map-first-spot" : pl.id === tourLocked ? "map-locked" : undefined}
-                    onClick={() => go(pl)}
-                    title={L(pl.vi, pl.en)}
-                    className={`group absolute z-20 -translate-x-1/2 -translate-y-1/2 text-center transition hover:scale-110 ${st === "locked" ? "grayscale-[60%]" : ""}`}
-                    style={{ left: `${pl.x}%`, top: `${pl.y}%` }}
+                    data-tour={idx === 0 ? "map-first-spot" : undefined}
+                    onClick={() => go(id)}
+                    title={`Level ${pl.level} · ${L(pl.vi, pl.en)}`}
+                    className={`group absolute z-20 -translate-x-1/2 -translate-y-1/2 text-center transition hover:scale-110 ${isSel ? "scale-105" : ""}`}
+                    style={{ left: `${pl.x}%`, top: `${pl.y}%`, touchAction: "manipulation" }}
                   >
                     <PlaceMarkerIcon pl={pl} st={st} />
-                    <span className="mt-0.5 block whitespace-nowrap rounded-full bg-[#FFFDF7]/95 px-1.5 text-[9px] font-bold leading-[14px] md:text-[11px]">
+                    <span className={`mt-0.5 block whitespace-nowrap rounded-full px-1.5 text-[10px] font-bold leading-[15px] md:text-[11px] ${isSel ? "bg-[#4A3525] text-white" : "bg-[#FFFDF7]/95"}`}>
+                      <span className="opacity-70">L{pl.level} · </span>
                       {L(pl.vi, pl.en)}
-                      {st === "done" && <span className="text-[#C98A10]"> {"★".repeat(n)}</span>}
+                      {n > 0 && <span className={isSel ? "text-[#FBD36B]" : "text-[#C98A10]"}> {"★".repeat(n)}</span>}
                     </span>
                   </button>
                 );
               })}
-              {/* nhân vật */}
               <div
                 className="pointer-events-none absolute z-30"
-                style={{ left: `${w.pos.x}%`, top: `${w.pos.y}%`, width: "clamp(26px,6%,50px)", transform: "translate(-50%,-100%)", transition: `left ${w.dur}ms linear, top ${w.dur}ms linear` }}
+                style={{ left: `${w.pos.x}%`, top: `${w.pos.y}%`, width: "clamp(26px,4%,50px)", transform: "translate(-50%,-100%)", transition: `left ${w.dur}ms linear, top ${w.dur}ms linear` }}
               >
                 <AvatarFigure a={avatar} walking={w.walking} facing={w.facing} showPet={false} className="w-full drop-shadow-[0_3px_0_rgba(74,53,37,.35)]" />
               </div>
             </div>
           </div>
-          {/* chú thích: 1 dòng ngang mảnh, nằm ngoài bản đồ */}
-          <div className="mt-1.5 flex flex-wrap items-center gap-x-4 gap-y-1 px-1 text-xs font-bold text-[#8A6D52]">
-            <span className="inline-flex items-center gap-1"><span className="h-3 w-3 rounded-full border border-[#8A6D52] bg-white" /> {L("Chưa làm", "Not started")}</span>
-            <span className="inline-flex items-center gap-1"><span className="h-3 w-3 rounded-full border border-[#3E9E6B] bg-[#E6F5EB]" /> {L("Đã xong", "Done")}</span>
-            <span className="inline-flex items-center gap-1"><Icon name="lock" size={12} strokeWidth={2} /> {L("Đang khóa", "Locked")}</span>
-          </div>
+          <div className="mt-1 text-center text-[11px] font-bold text-[#A08A73] md:hidden">{L("← Vuốt ngang xem bản đồ →", "← Swipe to see the whole map →")}</div>
+          <div className="mt-1 px-1 text-xs font-bold text-[#8A6D52]">{L("Bấm một địa điểm để đi tới, hoặc chọn Level bên cạnh rồi bấm Bắt đầu.", "Tap a place to walk there, or pick a Level and tap Start.")}</div>
         </div>
-        <div className="space-y-2">
-          {msg && <div className="wh-pop rounded-xl border border-[#E8B4B2] bg-[#FCEDEC] px-3 py-2 text-sm font-bold">{msg}</div>}
-          <div className="rounded-2xl border border-[#E3D2BC] bg-[#FFFDF7] p-3">
-            {MAP_RINGS.map((r) => (
-              <div key={r.id} className={`flex items-center gap-2 py-1.5 text-sm font-bold ${r.id > 1 ? "border-t border-[#F0E6D8]" : ""} ${ringOpen[r.id] ? "" : "text-[#8A7A6A]"}`}>
-                <span className={`h-2 w-2 shrink-0 rounded-full ${ringOpen[r.id] ? "bg-[#3E9E6B]" : "bg-[#C9BBAA]"}`} />
-                {ringLine(r)}
+        <div className="grid grid-cols-1 gap-2 md:grid-cols-2 lg:grid-cols-1">
+          {LEVELS.map((lv) => {
+            const n = stars[lv.n] || 0;
+            const isSel = sel === lv.n;
+            const t = TEACHERS[lv.teacher];
+            return (
+              <div
+                key={lv.n}
+                role="button"
+                tabIndex={0}
+                onClick={() => setSel(lv.n)}
+                onKeyDown={(e) => e.key === "Enter" && setSel(lv.n)}
+                className={`rounded-2xl border bg-[#FFFDF7] p-2.5 text-left transition ${isSel ? "border-[#B99572] shadow-[0_0_0_3px_rgba(201,138,90,.25)]" : "border-[#E3D2BC] hover:bg-white"}`}
+                style={{ touchAction: "manipulation" }}
+              >
+                <div className="flex items-center gap-2">
+                  <img src={t.img} alt="" className="h-9 w-9 shrink-0 rounded-full border border-[#EFE3D3] bg-white object-cover object-top" />
+                  <div className="min-w-0 flex-1 leading-tight">
+                    <div className="flex flex-wrap items-center gap-1 font-extrabold">
+                      Level {lv.n}
+                      {lv.n === nextN && n === 0 && <span className="rounded-full bg-[#FBE8BC] px-1.5 text-[10px] font-black text-[#7A5A10]">{L("Tiếp theo", "Next")}</span>}
+                      {n > 0 && <span className="text-xs text-[#C98A10]">{"★".repeat(n)}</span>}
+                    </div>
+                    <div className="truncate text-xs font-bold" style={{ color: t.color }}>{tName(lv.teacher)}</div>
+                  </div>
+                </div>
+                {isSel && (
+                  <div className="mt-2 space-y-1 text-xs font-bold text-[#5B4A3B]">
+                    <div><span className="text-[#8A6D52]">{L("Địa điểm: ", "Places: ")}</span>{lv.places.map((id) => L(MAP_BY_ID[id].vi, MAP_BY_ID[id].en)).join(", ")}</div>
+                    <div><span className="text-[#8A6D52]">{L("Bạn sẽ: ", "You will: ")}</span>{L(lv.vi, lv.en)}</div>
+                    <div className="text-[#8A6D52]">{L(`≈ ${lv.mins} phút · ${lv.qs} ${lv.n === 6 ? "bài nói" : "câu"}`, `≈ ${lv.mins} min · ${lv.qs} ${lv.n === 6 ? "talk" : lv.qs === 1 ? "question" : "questions"}`)}</div>
+                    {warn === "l6" && lv.n === 6 && <div className="rounded-lg bg-[#FFF1D6] px-2 py-1 text-[#7A5A10]">{L("Bạn chưa làm Level 5. Vẫn vào Boss? Bấm Bắt đầu lần nữa.", "You haven't done Level 5 yet. Still go to the Boss? Tap Start again.")}</div>}
+                    <Btn small tone="brown" className="mt-1 w-full" onClick={(e) => { e.stopPropagation(); start(lv.n); }}>
+                      {L("Bắt đầu", "Start")} ▶
+                    </Btn>
+                  </div>
+                )}
               </div>
-            ))}
-          </div>
-          <div className="px-1 text-xs font-bold text-[#8A6D52]">{L("Bấm một địa điểm để đi tới, rồi bấm Bắt đầu để vào bài.", "Tap a place to walk there, then tap Start.")}</div>
+            );
+          })}
         </div>
       </div>
     </Panel>
@@ -6842,7 +6838,7 @@ export default function App() {
       setEndDay("auto");
       return;
     }
-    if (!unlocked(n)) return openRound(n);
+    // Level 1–6 không khóa cứng: bấm Level nào cũng vào được
     sfx("page");
     setActive(n);
     window.scrollTo({ top: 0, behavior: "smooth" });
@@ -7575,7 +7571,7 @@ export default function App() {
           key={tour + tourKey}
           steps={TOUR_STEPS[tour].map((s) => ({ target: s.target, text: showVi ? s.vi : s.en }))}
           vi={showVi}
-          avatar="/teachers/khanhkhanh.png"
+          avatar="/teachers/susu.png"
           onFinish={(reason) => finishTour(tour, reason)}
         />
       )}

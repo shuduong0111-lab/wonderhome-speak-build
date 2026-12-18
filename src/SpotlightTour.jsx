@@ -19,7 +19,8 @@ function findTarget(name) {
   return null;
 }
 
-export default function SpotlightTour({ steps, vi = true, onFinish, avatar }) {
+export default function SpotlightTour({ steps, vi = true, onFinish, avatar, intro }) {
+  const [introOn, setIntroOn] = useState(!!intro);
   const [idx, setIdx] = useState(0);
   const [rect, setRect] = useState(null);
   const [vw, setVw] = useState(() => ({ w: window.innerWidth, h: window.innerHeight }));
@@ -43,6 +44,7 @@ export default function SpotlightTour({ steps, vi = true, onFinish, avatar }) {
 
   // Chọn bước hiện tại; bỏ qua bước không có phần tử
   useEffect(() => {
+    if (introOn) return;
     const found = resolve(idx);
     if (!found) {
       finish("done");
@@ -57,7 +59,7 @@ export default function SpotlightTour({ steps, vi = true, onFinish, avatar }) {
     const off = r.top < MARGIN + 60 || r.bottom > window.innerHeight - MARGIN;
     if (off) found.el.scrollIntoView({ behavior: "smooth", block: "center" });
     setRect(found.el.getBoundingClientRect());
-  }, [idx, resolve, finish]);
+  }, [idx, resolve, finish, introOn]);
 
   // Bám theo vị trí khi cuộn / đổi cỡ / bố cục thay đổi
   useEffect(() => {
@@ -93,6 +95,7 @@ export default function SpotlightTour({ steps, vi = true, onFinish, avatar }) {
   }, [idx, resolve, finish]);
 
   useEffect(() => {
+    if (introOn) return;
     const onKey = (e) => {
       if (e.key === "Enter") {
         e.preventDefault();
@@ -101,12 +104,39 @@ export default function SpotlightTour({ steps, vi = true, onFinish, avatar }) {
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [next, finish]);
+  }, [next, finish, introOn]);
 
   useLayoutEffect(() => {
     if (bubbleRef.current) setBh(bubbleRef.current.offsetHeight);
   });
 
+  /* Bước mở đầu: giới thiệu vai trò 3 cô giáo */
+  if (introOn)
+    return (
+      <div role="dialog" aria-modal="true" aria-label={vi ? "Giới thiệu" : "Meet your teachers"} className="fixed inset-0 grid place-items-center p-3" style={{ zIndex: 10000, background: "rgba(32,22,14,.62)" }}>
+        <div className="wh-pop max-h-[90dvh] w-full max-w-[min(420px,calc(100vw-24px))] overflow-y-auto rounded-2xl border border-[#D9C4A8] bg-[#FFFDF7] p-4 text-[#4A3525] shadow-xl">
+          <div className="font-title text-lg font-extrabold">{intro.title}</div>
+          <div className="mt-2 space-y-2">
+            {intro.people.map((t) => (
+              <div key={t.name} className="flex items-center gap-3">
+                <img src={t.img} alt="" className="h-12 w-12 shrink-0 rounded-full border border-[#E3D2BC] bg-[#F8EEDF] object-cover object-top" />
+                <div className="text-sm font-bold leading-snug">
+                  <span style={{ color: t.color }}>{t.name}</span>: {t.text}
+                </div>
+              </div>
+            ))}
+          </div>
+          <div className="mt-3 flex items-center gap-2">
+            <button type="button" onClick={() => finish("skip")} className="text-xs font-bold text-[#8A6D52] hover:underline">
+              {vi ? "Bỏ qua" : "Skip"}
+            </button>
+            <button type="button" autoFocus onClick={() => setIntroOn(false)} className="ml-auto rounded-full border border-[#4A3525] bg-[#4A3525] px-4 py-2 text-sm font-black text-[#FFFDF7]" style={{ touchAction: "manipulation" }}>
+              {vi ? "I got it · Hiểu rồi" : "I got it"}
+            </button>
+          </div>
+        </div>
+      </div>
+    );
   if (!rect) return null;
   const step = steps[idx];
 

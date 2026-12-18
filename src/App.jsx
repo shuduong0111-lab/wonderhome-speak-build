@@ -94,14 +94,14 @@ const MIC_ERR_EN = {
   "Trình duyệt chưa được phép dùng micro. Hãy bấm biểu tượng ổ khóa trên thanh địa chỉ và cho phép Micro.": "The browser may not use the microphone yet. Tap the lock icon in the address bar and allow the Microphone.",
   "Không mở được micro trên thiết bị này.": "Couldn't open the microphone on this device.",
   "Trình duyệt chặn nhận dạng giọng nói. Hãy dùng Chrome hoặc Edge và cho phép Micro.": "The browser blocked speech recognition. Use Chrome or Edge and allow the Microphone.",
-  "Trình duyệt này chưa hỗ trợ nhận dạng giọng nói (hãy dùng Chrome / Edge). Con vẫn được ghi âm – bấm micro lần nữa để dừng.": "This browser can't recognise speech (use Chrome / Edge). You are still being recorded – tap the mic again to stop.",
+  "Trình duyệt này chưa hỗ trợ nhận dạng giọng nói (hãy dùng Chrome / Edge). Bạn vẫn được ghi âm – bấm micro lần nữa để dừng.": "This browser can't recognise speech (use Chrome / Edge). You are still being recorded – tap the mic again to stop.",
   "Trình duyệt này không chấm được giọng nói (Cốc Cốc, Zalo, Facebook, cửa sổ trong app…). Hãy mở link bằng Google Chrome hoặc Microsoft Edge.": "This browser can't score speech (Coc Coc, Zalo, Facebook, in-app windows…). Please open the link in Google Chrome or Microsoft Edge.",
   "Mất kết nối tới dịch vụ nhận dạng giọng nói. Hãy kiểm tra Internet và dùng Chrome hoặc Edge.": "Lost connection to the speech service. Check the Internet and use Chrome or Edge.",
   "Không tìm thấy micro. Hãy cắm/bật micro rồi thử lại.": "No microphone found. Plug in or turn on the mic and try again.",
   "Micro không thu được tiếng nào. Có thể Chrome đang chọn sai micro: bấm biểu tượng micro/ổ khóa trên thanh địa chỉ → chọn đúng micro của máy, hoặc vào chrome://settings/content/microphone.": "The microphone picks up no sound. Chrome may be using the wrong mic: click the mic/lock icon in the address bar and pick the right one, or open chrome://settings/content/microphone.",
-  "Chưa nghe thấy giọng con. Hãy bấm micro, chờ 1 giây rồi đọc to, rõ và gần micro hơn nhé.": "I couldn't hear you. Tap the mic, wait 1 second, then read loudly and clearly, closer to the mic.",
+  "Chưa nghe thấy giọng bạn. Hãy bấm micro, chờ 1 giây rồi đọc to, rõ và gần micro hơn nhé.": "I couldn't hear you. Tap the mic, wait 1 second, then read loudly and clearly, closer to the mic.",
 };
-const BROWSER_HINT = "Con hãy mở đường link này bằng trình duyệt Google Chrome hoặc Safari để bật Micro luyện nói nhé!";
+const BROWSER_HINT = "Bạn hãy mở đường link này bằng trình duyệt Google Chrome hoặc Safari để bật Micro luyện nói nhé!";
 function BrowserNotice() {
   const { isStudent } = useDemoAccess();
   if (SPEECH_SUPPORTED || !isStudent) return null;
@@ -666,7 +666,7 @@ function analyzeSpeech(target, said, sentenceTip, segs, en = false) {
   if (!said || !said.trim()) {
     return {
       ...g,
-      lead: M("Cô chưa nghe thấy tiếng con.", "I couldn't hear you yet."),
+      lead: M("Cô chưa nghe thấy tiếng bạn.", "I couldn't hear you yet."),
       issues: [
         M("Kiểm tra micro đã được cho phép chưa (biểu tượng ổ khóa trên thanh địa chỉ → Micro → Cho phép).", "Check that the microphone is allowed (lock icon in the address bar → Microphone → Allow)."),
         M("Đưa micro cách miệng khoảng một gang tay, bấm 🎤 rồi mới bắt đầu nói, nói to và chậm.", "Hold the mic about a hand away, tap 🎤 first, then speak loudly and slowly."),
@@ -685,9 +685,9 @@ function analyzeSpeech(target, said, sentenceTip, segs, en = false) {
       .filter((w) => LEXICON[w]?.ipa && LEXICON[w].ipa.includes("ˈ") && w.length >= 5)
       .sort((a, b) => b.length - a.length)[0];
     const parts = [];
-    if (finals.length) parts.push(M(`Con bật rất rõ âm cuối ${finals.map((f) => `/${f.s}/ ở “${f.w}”`).join(" và ")}`, `Your final ${finals.map((f) => `/${f.s}/ in “${f.w}”`).join(" and ")} ${finals.length > 1 ? "are" : "is"} very clear`));
+    if (finals.length) parts.push(M(`Bạn bật rất rõ âm cuối ${finals.map((f) => `/${f.s}/ ở “${f.w}”`).join(" và ")}`, `Your final ${finals.map((f) => `/${f.s}/ in “${f.w}”`).join(" and ")} ${finals.length > 1 ? "are" : "is"} very clear`));
     if (stressWord) parts.push(M(`nhấn đúng trọng âm từ “${stressWord}” ${LEXICON[stressWord].ipa}`, `great stress on “${stressWord}” ${LEXICON[stressWord].ipa}`));
-    if (!parts.length) parts.push(M("Con đọc đủ và rõ từng từ, giọng rất tự nhiên", "Every word is clear and your voice sounds natural"));
+    if (!parts.length) parts.push(M("Bạn đọc đủ và rõ từng từ, giọng rất tự nhiên", "Every word is clear and your voice sounds natural"));
     return { ...g, lead: M("Chuẩn 100%! 🌟", "100% perfect! 🌟"), praise: `${parts.join(", ")}!`, issues: [] };
   }
   const issues = [];
@@ -702,7 +702,7 @@ function analyzeSpeech(target, said, sentenceTip, segs, en = false) {
       const stripped = key.replace(fs === "s" || fs === "z" ? /s$/ : fs === "k" ? /c?k$/ : /[td]$/, "");
       const heard = saidToks.find((t) => t !== key && (t === stripped || (stripped.length >= 3 && similar(t, stripped) && !similar(t, key))));
       if (heard) {
-        msg = M(`Từ “${word}” bị thiếu âm bật đuôi /${fs}/ nên máy nghe nhầm thành “${heard}”. Con ${TIP[fs]} nhé!`, `“${word}” is missing its final /${fs}/, so I heard “${heard}”. Tip: ${TIP[fs]}!`);
+        msg = M(`Từ “${word}” bị thiếu âm bật đuôi /${fs}/ nên máy nghe nhầm thành “${heard}”. Bạn ${TIP[fs]} nhé!`, `“${word}” is missing its final /${fs}/, so I heard “${heard}”. Tip: ${TIP[fs]}!`);
       }
     }
     if (!msg) {
@@ -714,7 +714,7 @@ function analyzeSpeech(target, said, sentenceTip, segs, en = false) {
         ? fs
           ? `Make the final /${fs}/ clear: ${TIP[fs]}.`
           : "Listen to the slow model and copy each sound."
-        : lex?.tip || (fs ? `Nhớ đọc rõ âm cuối /${fs}/: ${TIP[fs]}.` : "Con nghe máy đọc chậm rồi bắt chước khẩu hình từng âm nhé.");
+        : lex?.tip || (fs ? `Nhớ đọc rõ âm cuối /${fs}/: ${TIP[fs]}.` : "Bạn nghe máy đọc chậm rồi bắt chước khẩu hình từng âm nhé.");
       msg =
         (near ? M(`Từ “${word}” máy nghe thành “${near.t}”. ${tip}`, `I heard “${near.t}” instead of “${word}”. ${tip}`) : M(`Máy chưa nghe thấy từ “${word}”. ${tip}`, `I didn't hear “${word}”. ${tip}`)) +
         stressHint(word, en);
@@ -726,7 +726,7 @@ function analyzeSpeech(target, said, sentenceTip, segs, en = false) {
     const keyW = weak.map((w) => clean(w.text)).filter((w) => w.length >= 3);
     const finals = keyW.map((w) => ({ w, f: finalSoundOf(w) })).filter((x) => x.f);
     const pct = Math.round(Math.min(...weak.map((w) => w.conf || 0)) * 100);
-    let msg = M(`Máy nghe ra đúng các từ nhưng chưa chắc chắn (độ rõ khoảng ${pct}%). Con nói to hơn, chậm hơn và rõ từng từ nhé.`, `I heard the right words but I'm not sure (about ${pct}% clear). Speak louder, slower and make every word clear.`);
+    let msg = M(`Máy nghe ra đúng các từ nhưng chưa chắc chắn (độ rõ khoảng ${pct}%). Bạn nói to hơn, chậm hơn và rõ từng từ nhé.`, `I heard the right words but I'm not sure (about ${pct}% clear). Speak louder, slower and make every word clear.`);
     if (finals.length) msg += M(` Chú ý bật rõ âm cuối: ${finals.slice(0, 3).map((x) => `/${x.f}/ ở “${x.w}”`).join(", ")}.`, ` Watch the final sounds: ${finals.slice(0, 3).map((x) => `/${x.f}/ in “${x.w}”`).join(", ")}.`);
     issues.push(msg);
   } else
@@ -739,7 +739,7 @@ function analyzeSpeech(target, said, sentenceTip, segs, en = false) {
       let msg = M(`Từ “${word}” máy nghe ra nhưng chưa chắc chắn (độ rõ ${pct}%).`, `I heard “${word}” but I'm not sure (${pct}% clear).`);
       if (fs === "t" || fs === "d") msg += M(` Âm cuối /${fs}/ còn mờ: ${TIP[fs]}.`, ` The final /${fs}/ is soft: ${TIP[fs]}.`);
       else if (fs) msg += M(` Nhớ bật rõ âm cuối /${fs}/: ${TIP[fs]}.`, ` Make the final /${fs}/ clear: ${TIP[fs]}.`);
-      msg += stressHint(word, en) || (en ? " Say it a little slower and clearer." : lex?.tip ? ` ${lex.tip}` : " Con đọc chậm, rõ từng âm hơn một chút nhé.");
+      msg += stressHint(word, en) || (en ? " Say it a little slower and clearer." : lex?.tip ? ` ${lex.tip}` : " Bạn đọc chậm, rõ từng âm hơn một chút nhé.");
       issues.push(msg);
     });
   const half = Math.ceil(total / 2);
@@ -747,9 +747,9 @@ function analyzeSpeech(target, said, sentenceTip, segs, en = false) {
   const secondOk = scored.slice(half).every((w) => w.level === "good");
   const nGood = scored.filter((w) => w.level === "good").length;
   let lead;
-  if (firstOk && !secondOk) lead = M("Con đọc tốt phần đầu câu, nhưng phần cuối còn lỗi:", "The start of the sentence is great, but the end needs work:");
-  else if (!firstOk && secondOk) lead = M("Con đọc tốt phần cuối câu, nhưng phần đầu còn lỗi:", "The end of the sentence is great, but the start needs work:");
-  else lead = M(`Con đọc rõ ${nGood}/${total} từ (đúng ${okCount}/${total}). Cần sửa:`, `${nGood}/${total} words clear (${okCount}/${total} correct). Let's fix:`);
+  if (firstOk && !secondOk) lead = M("Bạn đọc tốt phần đầu câu, nhưng phần cuối còn lỗi:", "The start of the sentence is great, but the end needs work:");
+  else if (!firstOk && secondOk) lead = M("Bạn đọc tốt phần cuối câu, nhưng phần đầu còn lỗi:", "The end of the sentence is great, but the start needs work:");
+  else lead = M(`Bạn đọc rõ ${nGood}/${total} từ (đúng ${okCount}/${total}). Cần sửa:`, `${nGood}/${total} words clear (${okCount}/${total} correct). Let's fix:`);
   if (sentenceTip && !en) issues.push(`Mẹo cho câu này: ${sentenceTip}`);
   return { ...g, lead, issues, praise: null };
 }
@@ -768,7 +768,7 @@ const MIC_ERR = {
   network: "Mất kết nối tới dịch vụ nhận dạng giọng nói. Hãy kiểm tra Internet và dùng Chrome hoặc Edge.",
   capture: "Không tìm thấy micro. Hãy cắm/bật micro rồi thử lại.",
   silent: "Micro không thu được tiếng nào. Có thể Chrome đang chọn sai micro: bấm biểu tượng micro/ổ khóa trên thanh địa chỉ → chọn đúng micro của máy, hoặc vào chrome://settings/content/microphone.",
-  nospeech: "Chưa nghe thấy giọng con. Hãy bấm micro, chờ 1 giây rồi đọc to, rõ và gần micro hơn nhé.",
+  nospeech: "Chưa nghe thấy giọng bạn. Hãy bấm micro, chờ 1 giây rồi đọc to, rõ và gần micro hơn nhé.",
 };
 function useSpeechRecorder() {
   const [listening, setListening] = useState(false);
@@ -829,7 +829,7 @@ function useSpeechRecorder() {
     // 3) chỉ tắt micro SAU khi cả MediaRecorder và SpeechRecognition đã dừng
     if (st.stream) st.stream.getTracks().forEach((t) => t.stop());
     if (st.ac) st.ac.close().catch(() => {});
-    // 4) luôn giữ bản ghi cho nút "Nghe lại giọng con", kể cả khi chấm chữ thất bại
+    // 4) luôn giữ bản ghi cho nút "Nghe lại giọng bạn", kể cả khi chấm chữ thất bại
     let url = null;
     if (blob && blob.size > 0) {
       if (urlRef.current) URL.revokeObjectURL(urlRef.current);
@@ -940,7 +940,7 @@ function useSpeechRecorder() {
         const rec = new SR();
         rec.lang = "en-US";
         rec.interimResults = true;
-        rec.continuous = true; // không tự ngắt khi con ngập ngừng; dừng bằng nút hoặc tự dừng khi im lặng
+        rec.continuous = true; // không tự ngắt khi bạn ngập ngừng; dừng bằng nút hoặc tự dừng khi im lặng
         rec.maxAlternatives = 1;
         const armSilence = () => {
           clearTimeout(st.silenceT);
@@ -1011,7 +1011,7 @@ function useSpeechRecorder() {
           fail(`start-${(e && e.name) || "error"}`);
         }
       }
-      if (!SR) fail("no-sr", "Trình duyệt này chưa hỗ trợ nhận dạng giọng nói (hãy dùng Chrome / Edge). Con vẫn được ghi âm – bấm micro lần nữa để dừng.");
+      if (!SR) fail("no-sr", "Trình duyệt này chưa hỗ trợ nhận dạng giọng nói (hãy dùng Chrome / Edge). Bạn vẫn được ghi âm – bấm micro lần nữa để dừng.");
       if (!st.rec && !st.media) {
         finish();
         return;
@@ -1456,7 +1456,7 @@ const WEAR_SLOTS_ALL = ["head", "eyes", "neck", "back", "pet"];
 function normAvatarRaw(a) {
   if (!a) return { ...DEFAULT_AVATAR2 };
   if (a.v === 3) return { ...DEFAULT_AVATAR2, ...a, offs: { ...(a.offs || {}) } };
-  // v2: ba lô từng bị đeo sẵn mặc định → tháo ra, con tự chọn lại trong tủ đồ
+  // v2: ba lô từng bị đeo sẵn mặc định → tháo ra, bạn tự chọn lại trong tủ đồ
   if (a.v === 2) return { ...DEFAULT_AVATAR2, ...a, v: 3, back: null, offs: { ...(a.offs || {}) } };
   const gender = a.gender === "girl" ? "girl" : "boy";
   const outfit = a.costume === "aodai" ? `${gender}_aodai` : `${gender}_default`;
@@ -1942,7 +1942,7 @@ function Chibi({ a: aIn, walking = false, size = 120, headOnly = false, classNam
   const vb = headOnly ? "18 4 84 84" : "0 0 120 170";
   const h = headOnly ? size : (size * 170) / 120;
   return (
-    <svg viewBox={vb} width={size} height={h} className={`${walking ? "chibi-walk" : ""} ${className}`} role="img" aria-label={title || "Nhân vật của con"}>
+    <svg viewBox={vb} width={size} height={h} className={`${walking ? "chibi-walk" : ""} ${className}`} role="img" aria-label={title || "Nhân vật của bạn"}>
       <g className="chibi-body">
         {backHair()}
         {false && acc.includes("backpack") && !headOnly && (
@@ -2830,7 +2830,7 @@ function WalkWorld({ placeStars, onReward, onClose, onHandbook }) {
 
 /* ---------------------------------------------------------------------------
    10. LUYỆN NÓI: SpeakPractice – nghe mẫu, micro, chữ trực tiếp, tô xanh/đỏ,
-       phân tích lỗi cụ thể theo âm cuối + pronunciationTip, nghe lại giọng con
+       phân tích lỗi cụ thể theo âm cuối + pronunciationTip, nghe lại giọng bạn
    --------------------------------------------------------------------------- */
 function SpeakPractice({ target, speakText, onScore, label, compact = false, vi, tip, capsule }) {
   const mic = useSpeechRecorder();
@@ -2939,7 +2939,7 @@ function SpeakPractice({ target, speakText, onScore, label, compact = false, vi,
           </span>
         )}
         <Btn small tone="green" disabled={!mic.audioUrl || mic.listening} onClick={() => playRecording(mic.audioUrl, audioRef)}>
-          ▶ <T en="Play my voice" vi="Nghe lại giọng con" />
+          ▶ <T en="Play my voice" vi="Nghe lại giọng bạn" />
         </Btn>
         {canUseDemoButton && (
           <>
@@ -3035,7 +3035,7 @@ function ReviewBox({ picked, answer, explanation: explanationVi, explanationEn }
   const coach = useContext(CoachCtx);
   return (
     <div className="wh-pop mt-3 rounded-[20px] border border-[#D9C4A8] bg-[#FFFDF7] p-3">
-      {coach.teacher && <CoachLine teacher={coach.teacher} good={ok} text={ok ? L("Chính xác! Con chọn đúng rồi.", "Correct! Good choice.") : L("Chưa đúng rồi. Con đọc phần giải thích bên dưới nhé.", "Not quite. Read the explanation below.")} />}
+      {coach.teacher && <CoachLine teacher={coach.teacher} good={ok} text={ok ? L("Chính xác! Bạn chọn đúng rồi.", "Correct! Good choice.") : L("Chưa đúng rồi. Bạn đọc phần giải thích bên dưới nhé.", "Not quite. Read the explanation below.")} />}
       <div className="mb-2 font-title text-lg font-extrabold">{ok ? t("reviewOk") : t("reviewBad")}</div>
       <div className="grid gap-2 sm:grid-cols-2">
         <div className={`rounded-xl border-2 p-2.5 ${ok ? "border-[#2E8A57] bg-[#DDF2E3]" : "border-[#C0392B] bg-[#FCE1E0]"}`}>
@@ -3419,7 +3419,7 @@ function PackingStep({ onDone }) {
         <ReviewBox
           picked={sel.length ? sel.join(", ") : L("(chưa chọn)", "(nothing chosen)")}
           answer={okSet.join(", ")}
-          explanation={`${pk.explanation} Con chọn đúng ${checked.right}/5 món${checked.wrong ? `, thừa ${checked.wrong} món không cần thiết` : ""}.`}
+          explanation={`${pk.explanation} Bạn chọn đúng ${checked.right}/5 món${checked.wrong ? `, thừa ${checked.wrong} món không cần thiết` : ""}.`}
           explanationEn={`Mui Ne is hot and sunny and you sleep in a tent, so you need a tent, a sleeping bag, suncream, a torch and water. A winter coat, a school bag and a TV are not needed. You chose ${checked.right}/5 right items${checked.wrong ? ` and ${checked.wrong} you don't need` : ""}.`}
         />
       )}
@@ -3515,7 +3515,7 @@ function Round5({ onFinish }) {
           onDone={done}
           header={
             <div className="rounded-2xl bg-[#FCEBD5] px-3 py-2 font-bold">
-              <span className="font-title text-lg">“{s.situation}”</span> <SubVi text={s.situationVi} /> – <T en="What advice do you give Nam?" vi="Con khuyên bạn Nam thế nào?" />
+              <span className="font-title text-lg">“{s.situation}”</span> <SubVi text={s.situationVi} /> – <T en="What advice do you give Nam?" vi="Bạn sẽ khuyên Nam thế nào?" />
             </div>
           }
         />
@@ -3996,7 +3996,7 @@ function Round6({ onFinish }) {
         <BrowserNotice />
         {(phase === "talking" || text) && (
           <div className="mt-3 max-h-40 overflow-auto rounded-xl border-2 border-[#E5D3BC] bg-white p-3 font-bold">
-            <span className="text-[#9A7B5E]"><T en="You are saying" vi="Con đang nói" />: </span>
+            <span className="text-[#9A7B5E]"><T en="You are saying" vi="Bạn đang nói" />: </span>
             {text || <span className="italic text-[#B9A38B]">…</span>}
           </div>
         )}
@@ -4012,7 +4012,7 @@ function Round6({ onFinish }) {
       {result && (
         <Panel className="wh-pop p-4">
           <div className="flex flex-wrap items-center justify-between gap-3">
-            <div className="font-title text-2xl font-extrabold">{result.stars >= 2 ? <>🐉 <T en="You made friends with the Ha Long baby dragon!" vi="Con đã thuần phục Rồng con Hạ Long!" /></> : <>🐉 <T en="The baby dragon is still strong!" vi="Rồng con vẫn còn khỏe lắm!" /></>}</div>
+            <div className="font-title text-2xl font-extrabold">{result.stars >= 2 ? <>🐉 <T en="You made friends with the Ha Long baby dragon!" vi="Bạn đã thuần phục Rồng con Hạ Long!" /></> : <>🐉 <T en="The baby dragon is still strong!" vi="Rồng con vẫn còn khỏe lắm!" /></>}</div>
             <Stars n={result.stars} size={30} />
           </div>
           <div className="mt-2 grid gap-2 sm:grid-cols-5">
@@ -4030,14 +4030,14 @@ function Round6({ onFinish }) {
             <T en="Speaking time" vi="Thời gian nói" />: {result.seconds}s · {result.covered}/5 <T en="branches" vi="nhánh" />.{" "}
             {result.seconds < round6.minSeconds && <T en="Next time, try to speak for 30 seconds! " vi="Lần sau cố gắng nói đủ 30 giây nhé!" />}
             {result.covered < 5 && <T en="Talk more about the red branches to get 3 stars." vi="Hãy nói thêm về các nhánh màu đỏ để đạt 3 sao." />}
-            {result.covered >= 5 && result.seconds >= round6.minSeconds && <T en="Amazing! You covered all 5 branches like a real tour guide!" vi="Con nói đầy đủ cả 5 nhánh như một hướng dẫn viên thật thụ!" />}
+            {result.covered >= 5 && result.seconds >= round6.minSeconds && <T en="Amazing! You covered all 5 branches like a real tour guide!" vi="Bạn nói đầy đủ cả 5 nhánh như một hướng dẫn viên thật thụ!" />}
           </div>
           <div className="mt-3 flex flex-wrap gap-2">
             {result.url && (
               <>
                 <audio ref={audioRef} src={result.url} className="hidden" />
                 <Btn tone="green" disabled={!result.url} onClick={() => playRecording(result.url, audioRef)}>
-                  ▶ <T en="Play my voice" vi="Nghe lại giọng con" />
+                  ▶ <T en="Play my voice" vi="Nghe lại giọng bạn" />
                 </Btn>
               </>
             )}
@@ -5029,7 +5029,7 @@ function Welcome({ onGoogle, onDemo, onTeacher, busy, authError }) {
         <Modal title={L("Vào chơi Demo", "Play in Demo mode")} onClose={() => setDemoOpen(false)}>
           <p className="mb-3 font-bold text-[#8A6D52]">{L("Tiến trình được lưu trên trình duyệt này.", "Progress is saved in this browser.")}</p>
           <label className="block font-black">
-            {L("Tên của con", "Your name")}
+            {L("Tên của bạn", "Your name")}
             <input value={name} onChange={(e) => setName(e.target.value)} placeholder={L("Ví dụ: Minh Anh", "e.g. Minh Anh")} className="mt-1 w-full rounded-xl border border-[#D9C4A8] bg-white px-3 py-2.5 font-bold outline-none" />
           </label>
           <label className="mt-3 block font-black">
@@ -5076,7 +5076,7 @@ function StudentInfo({ user, initialName, initialClass, onSave }) {
   const ok = name.trim().length >= 2 && cls.trim().length >= 2;
   return (
     <Modal title={L("Thông tin học sinh", "Student details")} onClose={null}>
-      <p className="text-sm font-bold text-[#6B5442]">{L("Con điền họ tên và lớp để cô giáo theo dõi kết quả nhé.", "Enter your full name and class so your teacher can follow your progress.")}</p>
+      <p className="text-sm font-bold text-[#6B5442]">{L("Bạn điền họ tên và lớp để cô giáo theo dõi kết quả nhé.", "Enter your full name and class so your teacher can follow your progress.")}</p>
       {user.email && (
         <div className="mt-3 rounded-xl border border-[#E3D2BC] bg-white/70 px-3 py-2 text-sm font-bold text-[#8A6D52]">
           {L("Tài khoản", "Account")}: {user.email}
@@ -5719,7 +5719,7 @@ function VoiceCapsule({ userId, capsule, onClose, studentName }) {
       }
     }
     if (!src) {
-      if (!s.path) setNote(L("Bản ghi này chỉ lưu trên máy mà con đã luyện, chưa có trên máy này.", "This recording is only saved on the device it was made on."));
+      if (!s.path) setNote(L("Bản ghi này chỉ lưu trên máy mà bạn đã luyện, chưa có trên máy này.", "This recording is only saved on the device it was made on."));
       return;
     }
     const a = new Audio(src);
@@ -5736,7 +5736,7 @@ function VoiceCapsule({ userId, capsule, onClose, studentName }) {
     <Modal wide title={`⏳ ${L("Hộp thời gian giọng nói", "Voice time capsule")}${studentName ? ` · ${studentName}` : ""}`} onClose={onClose}>
       <p className="mb-3 font-bold text-[#8A6D52]">
         {L(
-          "Bản ghi đầu tiên được khóa lại mãi mãi như một chiếc hộp thời gian. Mỗi lần luyện lại, bản “Hôm nay” được cập nhật để so sánh con đã tiến bộ thế nào.",
+          "Bản ghi đầu tiên được khóa lại mãi mãi như một chiếc hộp thời gian. Mỗi lần luyện lại, bản “Hôm nay” được cập nhật để so sánh bạn đã tiến bộ thế nào.",
           "Your very first recording is locked forever like a time capsule. Each time you practise again, “Today” is updated so you can hear how much you've grown."
         )}
       </p>
@@ -6180,23 +6180,80 @@ const SUN_PHASES = [
 const sunOf = (day) => SUN_PHASES[Math.max(0, Math.min(ENERGY_MAX, ENERGY_MAX - (day?.energy ?? ENERGY_MAX)))];
 
 /** Thanh trạng thái trên cùng của Bản đồ vùng đất & Bản đồ khu vực */
-function DayBar({ day, stars, coins, onHandbook, onHome, onSleep, extra }) {
+/* Ảnh nhân vật đắp chăn ngủ theo giới tính đang chọn + Zzz bay nhẹ, nhịp thở êm */
+const SLEEP_CSS = `@keyframes wh-breathe{0%,100%{transform:scale(1)}50%{transform:scale(1.035)}}@keyframes wh-zzz{0%{opacity:0;transform:translate(0,0) scale(.7)}30%{opacity:1}100%{opacity:0;transform:translate(10px,-18px) scale(1.1)}}`;
+function SleepFigure({ gender, size = 40, dim = false }) {
+  return (
+    <span className="relative inline-block" style={{ width: size, height: size }}>
+      <style>{SLEEP_CSS}</style>
+      <img src={`/avatars/sleep_${gender === "girl" ? "girl" : "boy"}.png`} alt="" draggable={false} className="h-full w-full object-contain" style={{ animation: "wh-breathe 3.2s ease-in-out infinite", filter: dim ? "saturate(.7) brightness(.92)" : undefined }} />
+      {[0, 1.1, 2.2].map((d, i) => (
+        <span key={i} className="pointer-events-none absolute font-black text-[#7A86C9]" style={{ right: -2 + i * 3, top: -2 - i * 4, fontSize: 9 + i * 2, animation: `wh-zzz 3.3s ${d}s ease-out infinite` }}>
+          z
+        </span>
+      ))}
+    </span>
+  );
+}
+function EnergyInfo({ energy, gender, demo, onSleep, onQuickSleep, onClose }) {
+  const { L } = useLang();
+  return (
+    <Modal title={L("Năng lượng của bạn", "Your energy")} onClose={onClose}>
+      <div className="flex items-center gap-3">
+        <SleepFigure gender={gender} size={72} dim={energy <= 0} />
+        <div className="font-title text-2xl font-extrabold">{energy}/{ENERGY_MAX}</div>
+      </div>
+      <div className="mt-3 space-y-3 text-sm font-bold leading-snug">
+        <div>
+          <div className="text-xs font-black uppercase tracking-wide text-[#8A6D52]">{L("Năng lượng dùng để làm gì?", "What is energy for?")}</div>
+          {L("Mỗi lần hoàn thành 1 bài luyện nói chính tốn 1 năng lượng (5/5 mỗi ngày). Nghe mẫu, xem Sổ tay và luyện sửa lỗi Khắc phục nhanh KHÔNG tốn năng lượng.", "Each main speaking lesson you finish uses 1 energy (5/5 per day). Listening to models, the Handbook and Quick fix practice use NO energy.")}
+        </div>
+        <div>
+          <div className="text-xs font-black uppercase tracking-wide text-[#8A6D52]">{L("Vì sao có giới hạn và cần đi ngủ?", "Why is there a limit?")}</div>
+          {L("Để bạn nghỉ mắt, giữ giọng và học đều mỗi ngày 10–15 phút, nhớ lâu hơn học dồn một lúc.", "So you rest your eyes and voice, and practise 10–15 minutes every day – you remember more than cramming.")}
+        </div>
+        <div>
+          <div className="text-xs font-black uppercase tracking-wide text-[#8A6D52]">{L("Hồi năng lượng và thưởng ngày mai", "Refill and tomorrow's bonus")}</div>
+          {L("Hết năng lượng (0/5) thì bấm Đi ngủ. Sang ngày mới năng lượng tự hồi 5/5 và bạn được thêm +30 Xu Thưởng Ngủ Ngon.", "When you reach 0/5, tap Sleep. Next day your energy refills to 5/5 and you get +30 Good-night coins.")}
+        </div>
+      </div>
+      <div className="mt-4 flex flex-wrap justify-end gap-2">
+        {demo && (
+          <Btn tone="gold" onClick={onQuickSleep}>
+            {L("Ngủ nhanh → Sang ngày mai", "Quick sleep → Next day")}
+          </Btn>
+        )}
+        <Btn tone="brown" onClick={onSleep}>
+          🛏 {L("Đi ngủ", "Sleep")}
+        </Btn>
+      </div>
+    </Modal>
+  );
+}
+
+function DayBar({ day, stars, coins, onHandbook, onHome, onSleep, extra, gender, onEnergy }) {
   const { L } = useLang();
   const sun = sunOf(day);
   const used = ENERGY_MAX - day.energy;
   return (
     <div className="mb-3 flex flex-wrap items-center gap-2 rounded-[22px] border border-[#D9C4A8] bg-[#FFFBF2] px-3 py-2">
-      <div className="flex items-center gap-1" title={L(`Năng lượng: còn ${day.energy}/${ENERGY_MAX} ô`, `Energy: ${day.energy}/${ENERGY_MAX} left`)}>
-        <span className="mr-1 text-xs font-black uppercase text-[#8A6D52]">{L("Năng lượng", "Energy")}</span>
-        {Array.from({ length: ENERGY_MAX }, (_, i) => (
-          <span
-            key={i}
-            className={`grid h-7 w-6 place-items-center rounded-md border-2 text-sm transition ${i < day.energy ? "border-[#C98A10] bg-gradient-to-b from-[#FFE08A] to-[#F2B134]" : "border-[#B9A38B] bg-[#EDE5DA] opacity-60"}`}
-          >
-            {i < day.energy ? "⚡" : ""}
+      <button
+        type="button"
+        onClick={onEnergy}
+        className={`flex min-h-[40px] items-center gap-2 rounded-2xl border px-2 py-1 transition ${day.energy > 0 ? "border-[#E8D8BE] bg-[#FFF8E9] hover:bg-white" : "border-[#C9C2E0] bg-[#ECEAF6]"}`}
+        style={{ touchAction: "manipulation" }}
+        title={L(`Năng lượng: còn ${day.energy}/${ENERGY_MAX} – bấm để xem giải thích`, `Energy: ${day.energy}/${ENERGY_MAX} left – tap for details`)}
+      >
+        <SleepFigure gender={gender} size={34} dim={day.energy <= 0} />
+        <span className="flex flex-col items-start leading-none">
+          <span className="text-[10px] font-black uppercase text-[#8A6D52]">{L("Năng lượng", "Energy")} {day.energy}/{ENERGY_MAX}</span>
+          <span className="mt-1 flex gap-0.5">
+            {Array.from({ length: ENERGY_MAX }, (_, i) => (
+              <span key={i} className={`h-2.5 w-4 rounded-sm ${i < day.energy ? "bg-[#F2B134]" : "bg-[#D8D0C4]"}`} />
+            ))}
           </span>
-        ))}
-      </div>
+        </span>
+      </button>
       {/* Mặt trời đi dần qua bầu trời */}
       <div className="relative hidden h-9 w-[132px] overflow-hidden rounded-full border sm:block border-[#D9C4A8]" style={{ background: used >= 5 ? "linear-gradient(#1E2A55,#3A3F7A)" : used >= 4 ? "linear-gradient(#F59E6B,#F7C98B)" : used >= 3 ? "linear-gradient(#FFC98A,#FFE7B8)" : "linear-gradient(#BFE3F7,#EAF6FF)" }} title={L(sun.vi, sun.en)}>
         <span className="absolute top-1/2 -translate-x-1/2 -translate-y-1/2 text-xl transition-all duration-700" style={{ left: `${12 + (used / ENERGY_MAX) * 76}%`, top: `${used >= 5 ? 50 : 70 - Math.sin((used / ENERGY_MAX) * Math.PI) * 40}%` }}>
@@ -6221,9 +6278,17 @@ function DayBar({ day, stars, coins, onHandbook, onHome, onSleep, extra }) {
 }
 
 /** Màn hình Hết ngày: trời tối dần, tóm tắt sao / xu / địa điểm */
-function EndOfDay({ day, early, onSleep, onCancel }) {
+function EndOfDay({ day, early, onSleep, onCancel, gender, quick = false }) {
   const { L } = useLang();
   const [sleeping, setSleeping] = useState(false);
+  useEffect(() => {
+    if (!quick) return;
+    setSleeping(true);
+    sfx("bell");
+    const tm = setTimeout(onSleep, 2600);
+    return () => clearTimeout(tm);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [quick]);
   const placeName = (id) => (MAP_BY_ID[id] ? `${MAP_BY_ID[id].icon} ${L(MAP_BY_ID[id].vi, MAP_BY_ID[id].en)}` : id);
   const go = () => {
     setSleeping(true);
@@ -6240,9 +6305,9 @@ function EndOfDay({ day, early, onSleep, onCancel }) {
       ))}
       {sleeping ? (
         <div className="wh-pop text-center text-white">
-          <div className="text-7xl">😴</div>
-          <div className="mt-3 font-title text-3xl font-extrabold">{L("Chúc ngủ ngon…", "Good night…")}</div>
-          <div className="mt-1 font-bold opacity-80">{L("Sáng mai con sẽ có đầy 5 ô năng lượng!", "Tomorrow you'll have 5 full energy!")}</div>
+          <div className="mx-auto w-fit"><SleepFigure gender={gender} size={220} /></div>
+          <div className="mt-3 font-title text-3xl font-extrabold">{L("Chúc ngủ ngon… Zzz", "Good night… Zzz")}</div>
+          <div className="mt-1 font-bold opacity-80">{L("Sáng mai bạn có đầy 5/5 năng lượng và +30 Xu Thưởng Ngủ Ngon!", "Tomorrow: 5/5 energy and +30 Good-night coins!")}</div>
         </div>
       ) : (
         <div className="wh-pop w-full max-w-lg">
@@ -6250,7 +6315,7 @@ function EndOfDay({ day, early, onSleep, onCancel }) {
             <div className="text-center">
               <div className="text-5xl">🌙</div>
               <h2 className="mt-1 font-title text-3xl font-extrabold">{early ? L("Kết thúc ngày sớm?", "End the day early?") : L(`Hết ngày ${day.n}!`, `End of day ${day.n}!`)}</h2>
-              <p className="font-bold text-[#8A6D52]">{early ? L(`Con vẫn còn ${day.energy} ô năng lượng. Đi ngủ bây giờ sẽ sang ngày mới.`, `You still have ${day.energy} energy. Sleeping now starts a new day.`) : L("Con đã dùng hết 5 ô năng lượng. Trời tối rồi, về nhà nghỉ ngơi thôi!", "You used all 5 energy. It's dark now, time to go home and rest!")}</p>
+              <p className="font-bold text-[#8A6D52]">{early ? L(`Bạn vẫn còn ${day.energy} ô năng lượng. Đi ngủ bây giờ sẽ sang ngày mới.`, `You still have ${day.energy} energy. Sleeping now starts a new day.`) : L("Bạn đã dùng hết 5 ô năng lượng. Trời tối rồi, về nhà nghỉ ngơi thôi!", "You used all 5 energy. It's dark now, time to go home and rest!")}</p>
             </div>
             <div className="mt-4 grid grid-cols-2 gap-2">
               <div className="rounded-2xl border border-[#D9C4A8] bg-[#FFF4DE] p-3 text-center">
@@ -6278,7 +6343,7 @@ function EndOfDay({ day, early, onSleep, onCancel }) {
                   ))}
                 </div>
               ) : (
-                <div className="mt-1 font-bold text-[#8A6D52]">{L("Hôm nay con chưa ra ngoài khám phá.", "You didn't go exploring today.")}</div>
+                <div className="mt-1 font-bold text-[#8A6D52]">{L("Hôm nay bạn chưa ra ngoài khám phá.", "You didn't go exploring today.")}</div>
               )}
             </div>
             <div className="mt-4 flex flex-wrap justify-center gap-2">
@@ -6457,6 +6522,8 @@ export default function App() {
   const [endDay, setEndDay] = useState(null); // null | "auto" (hết 5 ô) | "early" (bấm đi ngủ)
   const [capsuleOpen, setCapsuleOpen] = useState(false); // ⏳ Hộp thời gian giọng nói
   const [settingsOpen, setSettingsOpen] = useState(false); // ⚙️ menu cài đặt
+  const [energyOpen, setEnergyOpen] = useState(false);
+  const [quickSleep, setQuickSleep] = useState(false);
   const [lockedUnits, setLockedUnits] = useState(() => LS.get(LOCKED_LS, DEFAULT_LOCKED_UNITS)); // Unit giáo viên đang khóa
   useEffect(() => {
     loadLockedUnits().then(setLockedUnits);
@@ -6533,7 +6600,7 @@ export default function App() {
     const { error } = await supabase.auth.signInWithOAuth({ provider: "google", options: { redirectTo: window.location.origin + window.location.pathname } });
     if (error) {
       setAuthBusy(false);
-      setAuthError(L(`Chưa đăng nhập được với Google: ${error.message}. Con có thể dùng Chế độ Demo.`, `Couldn't sign in with Google: ${error.message}. You can use Demo mode.`));
+      setAuthError(L(`Chưa đăng nhập được với Google: ${error.message}. Bạn có thể dùng Chế độ Demo.`, `Couldn't sign in with Google: ${error.message}. You can use Demo mode.`));
     }
   };
   const loginDemo = (name, className) => {
@@ -6945,7 +7012,7 @@ export default function App() {
     if (roomsOpen.includes(r.id)) return;
     if (coins < r.price) {
       sfx("bad");
-      say(L(`Cần ${r.price} xu để mở ${t(`room_${r.id}`)}. Con còn ${coins} xu.`, `You need ${r.price} coins to open the ${t(`room_${r.id}`)}. You have ${coins}.`));
+      say(L(`Cần ${r.price} xu để mở ${t(`room_${r.id}`)}. Bạn còn ${coins} xu.`, `You need ${r.price} coins to open the ${t(`room_${r.id}`)}. You have ${coins}.`));
       return;
     }
     update({ coins: coins - r.price, unit5: { ...progress.unit5, rooms: [...(progress.unit5?.rooms || []), r.id] } });
@@ -7203,17 +7270,19 @@ export default function App() {
     update({ day: { ...day, places: [...day.places, id] } });
   };
   const sleep = () => {
-    const next = { ...progress, day: newGameDay(day.n + 1), region: "home" };
+    const next = { ...progress, coins: (progress.coins ?? 0) + 30, day: newGameDay(day.n + 1), region: "home" };
     setProgress(next);
     persist(next);
     setOutside(null);
     setEndDay(null);
     setActive(null);
     sfx("unlock");
-    say(L(`🌅 Chào buổi sáng! Ngày ${day.n + 1} bắt đầu với đầy 5 ô năng lượng.`, `🌅 Good morning! Day ${day.n + 1} starts with 5 full energy.`));
+    say(L(`🌅 Chào buổi sáng! Ngày ${day.n + 1}: đầy 5/5 năng lượng và +30 Xu Thưởng Ngủ Ngon.`, `🌅 Good morning! Day ${day.n + 1}: 5/5 energy and +30 Good-night coins.`));
+    setQuickSleep(false);
   };
+  const gender = normAvatar(progress.avatar).gender;
   const dayBar = (
-    <DayBar day={day} stars={total} coins={progress.coins ?? 0} onHandbook={() => setHandbookTab("vocab")} onHome={() => goOutside(null)} onSleep={() => setEndDay("early")} />
+    <DayBar day={day} stars={total} coins={progress.coins ?? 0} gender={gender} onEnergy={() => setEnergyOpen(true)} onHandbook={() => setHandbookTab("vocab")} onHome={() => goOutside(null)} onSleep={() => setEndDay("early")} />
   );
   const showEndDay = endDay || (day.energy <= 0 && !active && !result && !missionFor ? "auto" : null);
   const placeStars = Object.fromEntries(Object.keys(PLACE_QUESTS).map((id) => [id, progress.unit5?.[`place_${id}`]?.stars || 0]));
@@ -7481,7 +7550,7 @@ export default function App() {
                               <Icon name="lock" size={22} />
                             </div>
                             <div className="mt-2 font-title text-xl font-extrabold">{t(`room_${room.id}`)}</div>
-                            <div className="text-sm font-bold text-[#8A6D52]">{L(`Mở phòng này với ${room.price} xu để trang trí theo ý con.`, `Open this room for ${room.price} coins and decorate it your way.`)}</div>
+                            <div className="text-sm font-bold text-[#8A6D52]">{L(`Mở phòng này với ${room.price} xu để trang trí theo ý bạn.`, `Open this room for ${room.price} coins and decorate it your way.`)}</div>
                             <div className="mt-3 flex flex-wrap justify-center gap-2">
                               <Btn small tone="cream" onClick={() => setRoomId("explore")}>
                                 {L("Về Phòng Ngủ", "Back to Bedroom")}
@@ -7490,7 +7559,7 @@ export default function App() {
                                 {L(`Mở phòng · ${room.price} xu`, `Open · ${room.price} coins`)}
                               </Btn>
                             </div>
-                            {(progress.coins ?? 0) < room.price && <div className="mt-2 text-xs font-bold text-[#8A6D52]">{L(`Con đang có ${progress.coins ?? 0} xu.`, `You have ${progress.coins ?? 0} coins.`)}</div>}
+                            {(progress.coins ?? 0) < room.price && <div className="mt-2 text-xs font-bold text-[#8A6D52]">{L(`Bạn đang có ${progress.coins ?? 0} xu.`, `You have ${progress.coins ?? 0} coins.`)}</div>}
                           </div>
                         </div>
                       </div>
@@ -7572,6 +7641,7 @@ export default function App() {
           steps={TOUR_STEPS[tour].map((s) => ({ target: s.target, text: showVi ? s.vi : s.en }))}
           vi={showVi}
           avatar="/teachers/susu.png"
+          intro={tour === "home" ? { title: L("Gặp 3 cô giáo của bạn", "Meet your 3 teachers"), people: TEACHER_INTRO.map((x) => ({ name: L(TEACHERS[x.id].name, TEACHERS[x.id].nameEn), img: TEACHERS[x.id].img, color: TEACHERS[x.id].color, text: showVi ? x.vi : x.en })) } : null}
           onFinish={(reason) => finishTour(tour, reason)}
         />
       )}
@@ -7589,7 +7659,17 @@ export default function App() {
         />
       )}
       {handbookTab && <Handbook initial={handbookTab} onClose={() => setHandbookTab(null)} />}
-      {showEndDay && <EndOfDay day={day} early={showEndDay === "early" && day.energy > 0} onSleep={sleep} onCancel={() => setEndDay(null)} />}
+      {(showEndDay || quickSleep) && <EndOfDay day={day} gender={gender} quick={quickSleep} early={showEndDay === "early" && day.energy > 0} onSleep={sleep} onCancel={() => setEndDay(null)} />}
+      {energyOpen && (
+        <EnergyInfo
+          energy={day.energy}
+          gender={gender}
+          demo={canUseDemoButton}
+          onClose={() => setEnergyOpen(false)}
+          onSleep={() => { setEnergyOpen(false); setEndDay("early"); }}
+          onQuickSleep={() => { setEnergyOpen(false); setQuickSleep(true); }}
+        />
+      )}
       {capsuleOpen && <VoiceCapsule userId={user.id} capsule={progress.unit5?.capsule} onClose={() => setCapsuleOpen(false)} />}
       {wardrobeOpen && (
         <Wardrobe

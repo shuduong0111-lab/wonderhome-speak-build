@@ -159,7 +159,7 @@ export const round1 = {
   },
   mission: {
     intro:
-      "Chuyến thám hiểm bắt đầu! Con đi qua con phố quen thuộc của Unit 4, băng qua cây cầu gỗ rồi tiến vào con đường mòn kỳ quan. Mỗi trạm dừng là một thử thách phát âm.",
+      "Chuyến thám hiểm bắt đầu! Bạn đi qua con phố quen thuộc của Unit 4, băng qua cây cầu gỗ rồi tiến vào con đường mòn kỳ quan. Mỗi trạm dừng là một thử thách phát âm.",
     rules: [
       "Ôn nhanh 4 địa điểm Unit 4 trên con phố.",
       "Nghe từng từ rồi xếp vào cột /t/ (cổ không rung) hoặc /d/ (cổ rung).",
@@ -349,7 +349,7 @@ export const round2 = {
   },
   mission: {
     intro:
-      "Chiếc đèn lồng Hội An chỉ sáng lên khi nhà thám hiểm gọi đúng tên các kỳ quan và đồ dùng du lịch. Con hãy đi qua đồi cát, thác nước và vịnh biển để giải 6 câu đố!",
+      "Chiếc đèn lồng Hội An chỉ sáng lên khi nhà thám hiểm gọi đúng tên các kỳ quan và đồ dùng du lịch. Bạn hãy đi qua đồi cát, thác nước và vịnh biển để giải 6 câu đố!",
     rules: [
       "Nghe câu đố tiếng Anh, chọn đúng 1 từ.",
       "Xem bảng “Em chọn / Đáp án đúng” và lời giải thích.",
@@ -555,7 +555,7 @@ export const round3 = {
   },
   mission: {
     intro:
-      "Cô Bobo gửi cho con một chiếc sổ tay ngữ pháp. Trên đường tới đồi cát, hang động, đỉnh núi và vịnh biển, con sẽ dùng lượng từ và must / mustn't để chuẩn bị cho chuyến đi.",
+      "Cô Bobo gửi cho bạn một chiếc sổ tay ngữ pháp. Trên đường tới đồi cát, hang động, đỉnh núi và vịnh biển, bạn sẽ dùng lượng từ và must / mustn't để chuẩn bị cho chuyến đi.",
     rules: [
       "Điền đúng 1 từ vào chỗ trống (10 câu).",
       "Đọc kỹ giải thích ngữ pháp ở bảng “Xem lại nhé!”.",
@@ -720,7 +720,7 @@ export const round4 = {
   },
   mission: {
     intro:
-      "Bạn Mai rủ con đi cắm trại cuối tuần ở Mũi Né! Hai bạn băng qua cầu gỗ, đi trên đồi cát rồi dựng lều ở khu cắm trại. Hãy dùng mẫu câu đề nghị để trò chuyện và xếp ba lô.",
+      "Bạn Mai rủ bạn đi cắm trại cuối tuần ở Mũi Né! Hai bạn băng qua cầu gỗ, đi trên đồi cát rồi dựng lều ở khu cắm trại. Hãy dùng mẫu câu đề nghị để trò chuyện và xếp ba lô.",
     rules: [
       "Nghe Mai nói, chọn câu đáp đúng ngữ pháp.",
       "Let's + V · How about + V-ing? · Shall we + V?",
@@ -820,7 +820,7 @@ export const round5 = {
   },
   mission: {
     intro:
-      "Tấm bản đồ kỳ quan dẫn con tới hai nơi: dãy Himalayas phủ tuyết và Vịnh Hạ Long. Con sẽ làm cố vấn leo núi rồi trở thành hướng dẫn viên du lịch nhí!",
+      "Tấm bản đồ kỳ quan dẫn bạn tới hai nơi: dãy Himalayas phủ tuyết và Vịnh Hạ Long. Bạn sẽ làm cố vấn leo núi rồi trở thành hướng dẫn viên du lịch nhí!",
     rules: [
       "Nhiệm vụ 1: khuyên bạn Nam bằng must / mustn't.",
       "Nhiệm vụ 2: đọc thẻ thông tin, thuyết minh 4 câu về Vịnh Hạ Long.",
@@ -925,7 +925,7 @@ export const round6 = {
   },
   mission: {
     intro:
-      "Con đã tới Vịnh Hạ Long! Chú Rồng con canh giữ vịnh chỉ chịu làm bạn với nhà thám hiểm nói được thật nhiều điều hay về nơi này.",
+      "Bạn đã tới Vịnh Hạ Long! Chú Rồng con canh giữ vịnh chỉ chịu làm bạn với nhà thám hiểm nói được thật nhiều điều hay về nơi này.",
     rules: [
       "Nhìn sơ đồ tư duy 5 nhánh.",
       "Bấm 🎤 nói tự do 30–60 giây về Vịnh Hạ Long.",

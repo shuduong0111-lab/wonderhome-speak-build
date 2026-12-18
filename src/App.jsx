@@ -2832,12 +2832,12 @@ function explainEn(answer, picked) {
 /* Bảng "Xem lại nhé!": Em chọn vs Đáp án đúng + Giải thích chi tiết */
 function ReviewBox({ picked, answer, explanation: explanationVi, explanationEn }) {
   const ok = picked === answer;
-  const { t, vi } = useLang();
+  const { t, vi, L } = useLang();
   const explanation = vi ? explanationVi : explanationEn || explainEn(answer, picked);
   const coach = useContext(CoachCtx);
   return (
     <div className="wh-pop mt-3 rounded-[20px] border border-[#D9C4A8] bg-[#FFFDF7] p-3">
-      {coach.teacher && <CoachLine teacher={coach.teacher} good={ok} />}
+      {coach.teacher && <CoachLine teacher={coach.teacher} good={ok} text={ok ? L("Chính xác! Con chọn đúng rồi.", "Correct! Good choice.") : L("Chưa đúng rồi. Con đọc phần giải thích bên dưới nhé.", "Not quite. Read the explanation below.")} />}
       <div className="mb-2 font-title text-lg font-extrabold">{ok ? t("reviewOk") : t("reviewBad")}</div>
       <div className="grid gap-2 sm:grid-cols-2">
         <div className={`rounded-xl border-2 p-2.5 ${ok ? "border-[#2E8A57] bg-[#DDF2E3]" : "border-[#C0392B] bg-[#FCE1E0]"}`}>
@@ -4800,6 +4800,44 @@ const TOUR_STEPS = {
   lesson: [{ target: "mic-btn", en: "Tap the mic, read aloud clearly, and get instant color feedback.", vi: "Bấm nút Micro, đọc rõ câu tiếng Anh để máy chấm điểm ngay." }],
 };
 
+/* Hồ sơ học sinh sau khi đăng nhập Google: bắt buộc Họ tên + Lớp, lưu cùng email vào wh_progress */
+function StudentInfo({ user, initialName, initialClass, onSave }) {
+  const { L } = useLang();
+  const [name, setName] = useState(initialName || user.name || "");
+  const [cls, setCls] = useState(initialClass || "");
+  const ok = name.trim().length >= 2 && cls.trim().length >= 2;
+  return (
+    <Modal title={L("Thông tin học sinh", "Student details")} onClose={null}>
+      <p className="text-sm font-bold text-[#6B5442]">{L("Con điền họ tên và lớp để cô giáo theo dõi kết quả nhé.", "Enter your full name and class so your teacher can follow your progress.")}</p>
+      {user.email && (
+        <div className="mt-3 rounded-xl border border-[#E3D2BC] bg-white/70 px-3 py-2 text-sm font-bold text-[#8A6D52]">
+          {L("Tài khoản", "Account")}: {user.email}
+        </div>
+      )}
+      <label className="mt-3 block font-black">
+        {L("Họ và tên", "Full name")}
+        <input value={name} onChange={(e) => setName(e.target.value)} placeholder={L("Ví dụ: Nguyễn Minh An", "e.g. Nguyen Minh An")} className="mt-1 w-full rounded-xl border border-[#D9C4A8] bg-white px-3 py-2.5 font-bold outline-none" />
+      </label>
+      <label className="mt-3 block font-black">
+        {L("Lớp", "Class")}
+        <div className="mt-1 flex flex-wrap gap-1.5">
+          {CLASSES.map((c) => (
+            <button key={c} type="button" onClick={() => setCls(c)} className={`rounded-full border px-3 py-1.5 text-sm font-bold ${cls === c ? "border-[#4A3525] bg-[#4A3525] text-white" : "border-[#D9C4A8] bg-white"}`}>
+              {c}
+            </button>
+          ))}
+        </div>
+        <input value={cls} onChange={(e) => setCls(e.target.value.toUpperCase())} placeholder={L("Hoặc gõ lớp khác, ví dụ 6A7", "Or type another class, e.g. 6A7")} className="mt-2 w-full rounded-xl border border-[#D9C4A8] bg-white px-3 py-2.5 font-bold outline-none" />
+      </label>
+      <div className="mt-4 flex justify-end">
+        <Btn tone="brown" disabled={!ok} onClick={() => onSave(name.trim(), cls.trim())}>
+          {L("Lưu và vào nhà", "Save and enter")}
+        </Btn>
+      </div>
+    </Modal>
+  );
+}
+
 function Tutorial({ onClose, user, needClass }) {
   const [cls, setCls] = useState(user.className || "");
   const { t, L } = useLang();
@@ -6281,6 +6319,7 @@ export default function App() {
       unit5: local?.unit5 || {},
       tutorialSeen: !!local?.tutorialSeen || !!LS.get(`wh5:tutorial:${user.id}`, false),
       className: local?.profile?.class_name || user.className || "",
+      fullName: local?.unit5?.profile?.name || "",
       bossAudioPath: local?.bossAudioPath || null,
       coins: local?.coins ?? STARTING_COINS,
       avatar: normAvatar(local?.avatar),
@@ -6326,7 +6365,7 @@ export default function App() {
           region = rw.region || region;
         }
       }
-      return { ...p, day, region, unit5: merged, tutorialSeen: p.tutorialSeen || !!data.tutorial_seen, className: p.className || data.class_name || "", bossAudioPath: data.boss_audio_path || p.bossAudioPath };
+      return { ...p, day, region, unit5: merged, fullName: p.fullName || merged?.profile?.name || "", tutorialSeen: p.tutorialSeen || !!data.tutorial_seen, className: p.className || data.class_name || "", bossAudioPath: data.boss_audio_path || p.bossAudioPath };
     };
     // Nhân vật, xu, kho đồ, bố cục phòng lưu ở bảng profiles
     const mergeProf = (p, data) => {
@@ -6391,7 +6430,8 @@ export default function App() {
     async (next) => {
       if (!user) return;
       const now = new Date().toISOString();
-      const profile = { user_id: user.id, full_name: user.name, email: user.email || "", class_name: next.className || "" };
+      const fullName = next.fullName || next.unit5?.profile?.name || user.name;
+      const profile = { user_id: user.id, full_name: fullName, email: user.email || "", class_name: next.className || "" };
       LS.set(`wh5:progress:${user.id}`, {
         profile,
         unit5: next.unit5,
@@ -6702,11 +6742,10 @@ export default function App() {
     if (nowUnlocked) setTimeout(() => sfx("unlock"), 700);
   };
 
-  const [classAsked, setClassAsked] = useState(false);
-  const closeTutorial = (cls) => {
-    setClassAsked(true);
-    if (!cls) return;
-    const next = { ...progress, className: cls };
+  // Hồ sơ học sinh (Google): bắt buộc xác nhận Họ tên + Lớp một lần, lưu cùng email
+  const needProfile = !!user && user.mode === "google" && !isTeacher && !(progress.unit5?.profile?.confirmed && progress.className);
+  const saveProfile = (name, cls) => {
+    const next = { ...progress, fullName: name, className: cls, unit5: { ...progress.unit5, profile: { name, className: cls, email: user.email || "", confirmed: true } } };
     setProgress(next);
     persist(next);
   };
@@ -6715,7 +6754,7 @@ export default function App() {
   const [tour, setTour] = useState(null);
   const [tourKey, setTourKey] = useState(0);
   const tourScreen = active ? "lesson" : outside === "unit5" ? "map" : outside === "world" ? "world" : !outside && !walkOpen ? "home" : null;
-  const anyModal = wardrobeOpen || capsuleOpen || !!handbookTab || settingsOpen || (user?.mode === "google" && !progress.className && !classAsked);
+  const anyModal = wardrobeOpen || capsuleOpen || !!handbookTab || settingsOpen || needProfile;
   useEffect(() => {
     if (!user || tour || !tourScreen || anyModal) return;
     if (LS.get(TOUR_FLAGS[tourScreen], false)) return;
@@ -6888,7 +6927,7 @@ export default function App() {
           </button>
           <div className="flex min-w-0 items-center gap-1 rounded-full border border-[#E3D2BC] bg-white/70 px-2 py-1 text-sm font-bold">
             {user.avatar && <img src={user.avatar} alt="" className="hidden h-6 w-6 rounded-full sm:block" />}
-            <span className="max-w-[72px] truncate sm:max-w-[150px]">{user.name}</span>
+            <span className="max-w-[72px] truncate sm:max-w-[150px]">{progress.fullName || user.name}</span>
             {progress.className && <span className="hidden text-xs text-[#8A6D52] md:inline">· {progress.className}</span>}
           </div>
           <div data-tour="stats" className="flex shrink-0 items-center gap-1 rounded-full">
@@ -7193,7 +7232,7 @@ export default function App() {
         </Modal>
       )}
 
-      {user.mode === "google" && !progress.className && !classAsked && <Tutorial user={user} needClass onClose={closeTutorial} />}
+      {needProfile && <StudentInfo user={user} initialName={progress.fullName} initialClass={progress.className} onSave={saveProfile} />}
       {tour && (
         <SpotlightTour
           key={tour + tourKey}

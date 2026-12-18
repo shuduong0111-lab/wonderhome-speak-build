@@ -4464,6 +4464,9 @@ function GardenLight({ id, room }) {
 /** Phòng: ảnh nền + đồ trang trí + (Phòng Thám Hiểm) 6 vật phẩm Unit 5.
     Chế độ Sắp xếp: kéo thả MỌI món (6 vật phẩm đã mở + đồ mua), phóng to/thu nhỏ, lật.
     Vị trí vật phẩm cốt lõi lưu trong layout dưới dạng { uid: "core-n", core: n, x, y, s, f }. */
+/* Chỗ đứng mặc định khi vào phòng (bếp: ô gạch trống giữa quầy và tủ lạnh, không khuất sau bàn ăn) */
+const ROOM_SPAWN = { kitchen: { x: 58, y: 31 } };
+
 function ExplorerRoom({ stars, onOpen, layout = [], arranging = false, onLayoutChange, sel, setSel, onAvatarClick, room = ROOMS[3], core = true, wall, light, allOpen = false }) {
   const { L } = useLang();
   const avatar = useContext(AvatarCtx);
@@ -4477,7 +4480,7 @@ function ExplorerRoom({ stars, onOpen, layout = [], arranging = false, onLayoutC
   const changeRef = useRef(onLayoutChange);
   changeRef.current = onLayoutChange;
   const [dragging, setDragging] = useState(null);
-  const w = useWalker({ x: 47, y: 16 });
+  const w = useWalker(ROOM_SPAWN[room.id] || { x: 47, y: 16 });
 
   const toPct = (e) => {
     const r = boxRef.current.getBoundingClientRect();
@@ -6985,16 +6988,21 @@ export default function App() {
   const demoAccess = useMemo(() => ({ canUseDemoButton, isStudent: role === "student" }), [canUseDemoButton, role]);
 
   /* ---- Tải tiến trình ---- */
+  /* Demo → "Xem như HS": dùng kho tiến trình riêng (khóa :hs) để đồ mẫu & 10.000 Xu không rò sang bản học sinh */
+  const demoHS = user?.mode === "demo" && !viewAll;
+  const progKeyRef = useRef(null);
   useEffect(() => {
     if (!user) return;
-    const local = LS.get(`wh5:progress:${user.id}`, null);
+    const pkey = `wh5:progress:${user.id}${demoHS ? ":hs" : ""}`;
+    progKeyRef.current = pkey;
+    const local = LS.get(pkey, null);
     const base = {
       unit5: local?.unit5 || {},
       tutorialSeen: !!local?.tutorialSeen || !!LS.get(`wh5:tutorial:${user.id}`, false),
       className: local?.profile?.class_name || user.className || "",
       fullName: local?.unit5?.profile?.name || "",
       bossAudioPath: local?.bossAudioPath || null,
-      coins: user.mode === "demo" ? Math.max(local?.coins ?? 0, DEMO_COINS) : local?.coins ?? STARTING_COINS,
+      coins: user.mode === "demo" && !demoHS ? Math.max(local?.coins ?? 0, DEMO_COINS) : local?.coins ?? STARTING_COINS,
       avatar: normAvatar(local?.avatar),
       owned: local?.owned || [],
       decor: local?.decor || {},
@@ -7006,7 +7014,7 @@ export default function App() {
     setProgress(base);
     setLoadedFor(null);
     if (user.mode !== "google") {
-      setLoadedFor(user.id);
+      setTimeout(() => setLoadedFor(pkey), 0);
       return;
     }
     const mergeProg = (p, data) => {
@@ -7071,11 +7079,11 @@ export default function App() {
     return () => {
       live = false;
     };
-  }, [user]);
+  }, [user, demoHS]);
 
   /* ---- Điểm danh mỗi ngày: +15 xu (1 lần/ngày) ---- */
   useEffect(() => {
-    if (!user || loadedFor !== user.id) return;
+    if (!user || !loadedFor || (loadedFor !== user.id && loadedFor !== progKeyRef.current)) return;
     const today = new Date().toLocaleDateString("en-CA");
     const day = normDay(progress.day);
     // Ngày mới theo lịch → về Ngôi nhà với đầy 5 ô năng lượng
@@ -7105,7 +7113,7 @@ export default function App() {
       const now = new Date().toISOString();
       const fullName = next.fullName || next.unit5?.profile?.name || user.name;
       const profile = { user_id: user.id, full_name: fullName, email: user.email || "", class_name: next.className || "" };
-      LS.set(`wh5:progress:${user.id}`, {
+      LS.set(progKeyRef.current || `wh5:progress:${user.id}`, {
         profile,
         unit5: next.unit5,
         tutorialSeen: next.tutorialSeen,
@@ -7315,7 +7323,8 @@ export default function App() {
     say(t("savedAvatar"));
   };
   /* Bố cục từng phòng: Phòng Thám Hiểm = progress.layout (như cũ); phòng khác = unit5.layouts[roomId] */
-  const layoutOf = (rid, p = progress) => (rid === "explore" ? p.layout || [] : p.unit5?.layouts?.[rid] || []);
+  const isPreview = (l) => String(l.uid || "").startsWith("starter-");
+  const layoutOf = (rid, p = progress) => (rid === "explore" ? p.layout || [] : p.unit5?.layouts?.[rid] || []).filter((l) => !isPreview(l));
   const layoutPatch = (rid, lay, p = progress) => (rid === "explore" ? { layout: lay } : { unit5: { ...p.unit5, layouts: { ...(p.unit5?.layouts || {}), [rid]: lay } } });
   const allPlacedExcept = (rid) => ROOMS.filter((r) => r.id !== rid).flatMap((r) => layoutOf(r.id));
   /* Demo/GV "Xem hết": phòng chưa có đồ thì hiện sẵn bố cục mẫu đủ 6 món (chỉ hiển thị, không lưu) */
@@ -7329,7 +7338,7 @@ export default function App() {
     setArranging(true);
   };
   const saveArrange = () => {
-    update(layoutPatch(roomId, draftLayout));
+    update(layoutPatch(roomId, draftLayout.filter((l) => !isPreview(l))));
     setArranging(false);
     setSelDecor(null);
     say(t("savedLayout"));

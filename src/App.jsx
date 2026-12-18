@@ -3541,6 +3541,15 @@ function SortWordStep({ w, onDone }) {
     setAns(snd);
     sfx(snd === w.sound ? "good" : "bad");
   };
+  const { canUseDemoButton } = useDemoAccess();
+  const chooseRef = useRef(null);
+  chooseRef.current = () => choose(w.sound);
+  useEffect(() => {
+    if (!canUseDemoButton) return;
+    const f = () => chooseRef.current && chooseRef.current();
+    DemoSkip.speakers.add(f);
+    return () => DemoSkip.speakers.delete(f);
+  }, [canUseDemoButton]);
   return (
     <div className="space-y-3">
       <div className="rounded-[22px] border border-[#D9C4A8] bg-white p-4 text-center">
@@ -6468,6 +6477,9 @@ function MapPlaceScene({ place, stars, locked, onStart, onBack }) {
   );
 }
 
+/* Xong 1 Level → về bản đồ, nhân vật tự đi theo đường mòn tới địa điểm đầu tiên của Level kế tiếp */
+let pendingMapWalk = null;
+
 /** Bản đồ khu vực Unit 5 – ngang 16:9 + cột chú thích Level 1 → 6 (không khóa cứng Level) */
 function AreaMap({ stars, onOpenLevel, onWorld, onVisit, bar, tint }) {
   const { L } = useLang();
@@ -6486,6 +6498,15 @@ function AreaMap({ stars, onOpenLevel, onWorld, onVisit, bar, tint }) {
     Ambient.setScene("forest");
     return () => Ambient.setScene("room");
   }, []);
+  useEffect(() => {
+    const pw = pendingMapWalk;
+    pendingMapWalk = null;
+    if (!pw || !REGION_PLACES[pw.to]) return;
+    setSel(pw.level);
+    const tm = setTimeout(() => go(pw.to, false), 500);
+    return () => clearTimeout(tm);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   const start = (n, placeId) => {
     if (n === 6 && !(stars[5] >= 1) && warn !== "l6") {
@@ -6497,7 +6518,7 @@ function AreaMap({ stars, onOpenLevel, onWorld, onVisit, bar, tint }) {
     onOpenLevel(n, placeId || LEVELS[n - 1].places[0]);
   };
   // đi theo đường mòn tới địa điểm rồi mở cảnh bên trong
-  const go = (id) => {
+  const go = (id, enter = true) => {
     if (busy.current) return;
     setSel(LEVEL_OF_PLACE[id]);
     const i0 = REGION_TRAIL.indexOf(at);
@@ -6511,9 +6532,11 @@ function AreaMap({ stars, onOpenLevel, onWorld, onVisit, bar, tint }) {
         busy.current = false;
         setAt(id);
         LS.set("wh5:mapAt", id);
-        onVisit && onVisit(id);
         sfx("bell");
-        setInside(id);
+        if (enter) {
+          onVisit && onVisit(id);
+          setInside(id);
+        }
         return;
       }
       w.walkTo(pts[k].x, pts[k].y, () => next(k + 1));
@@ -8238,19 +8261,24 @@ export default function App() {
               >
                 {t("playAgain")}
               </Btn>
-              {result.n < 6 && unlocked(result.n + 1) ? (
+              {result.n < 6 ? (
                 <Btn
                   tone="brown"
                   onClick={() => {
+                    const n = result.n + 1;
+                    pendingMapWalk = { level: n, to: LEVELS[n - 1].places[0] };
+                    stopSpeak();
                     setResult(null);
-                    setMissionFor(result.n + 1);
+                    setActive(null);
+                    goOutside("unit5");
+                    window.scrollTo({ top: 0, behavior: "smooth" });
                   }}
                 >
-                  {t("nextItem", { n: result.n + 1 })}
+                  {L("Về bản đồ & đi tiếp", "Back to map & go on")} ➜
                 </Btn>
               ) : (
-                <Btn tone="brown" onClick={() => setResult(null)}>
-                  {t("backRoom")}
+                <Btn tone="brown" onClick={() => { stopSpeak(); setResult(null); setActive(null); goOutside("unit5"); }}>
+                  {L("Về bản đồ", "Back to map")}
                 </Btn>
               )}
             </div>

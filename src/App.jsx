@@ -35,7 +35,7 @@ import { PREV_UNIT, UNIT_TITLES, UNIT_REVIEW } from "./data/handbookReview.js";
 import { LEVEL_TEACHER, SCREEN_TEACHER, TEACHER_INTRO } from "./data/teachers.js";
 import { REGION_MAP_IMG, REGION_PLACES, REGION_TRAIL, LEVELS, LEVEL_OF_PLACE } from "./data/levels.js";
 import { speakVoice, stopVoice } from "./utils/voice.js";
-import { ROOM_DEFS, ROOM_ITEMS, ROOM_FILTERS, STARTER_LAYOUT, GARDEN_LIGHTS } from "./data/rooms.js";
+import { ROOM_DEFS, ROOM_ITEMS, ROOM_FILTERS, STARTER_LAYOUT, GARDEN_LIGHTS, resolveWalk, blocksWalk, footprint } from "./data/rooms.js";
 
 /* ---------------------------------------------------------------------------
    1. SUPABASE
@@ -4524,7 +4524,23 @@ function ExplorerRoom({ stars, onOpen, layout = [], arranging = false, onLayoutC
       return;
     }
     const p = toPct(e);
-    w.walkTo(Math.max(6, Math.min(94, p.x)), Math.max(4, Math.min(40, p.y)));
+    const boxes = [];
+    for (const l of layoutRef.current) {
+      if (l.core) continue;
+      const d = DECOR_BY_ID[l.id];
+      if (d && blocksWalk(d.id, d.cat)) boxes.push(footprint(l.x, l.y, d.w * (l.s || 1)));
+    }
+    if (core)
+      ITEM_SPOTS.forEach(({ round, left, bottom, width }, i) => {
+        if (i !== 0 && i !== 2) return; // giường & bàn học cản đường
+        const saved = layoutRef.current.find((l) => l.core === round.id);
+        if (!unlocked(round.id)) return;
+        const x = saved ? saved.x : left, y = saved ? saved.y : bottom;
+        boxes.push(footprint(x, y, width * ((saved && saved.s) || 1)));
+      });
+    const path = resolveWalk(room.id, w.pos, p, boxes);
+    const go = (k) => k < path.length && w.walkTo(path[k].x, path[k].y, () => go(k + 1));
+    go(0);
   };
   const decorItems = layout.filter((l) => !l.core && DECOR_BY_ID[l.id]);
   const coreItems = core
@@ -4534,6 +4550,14 @@ function ExplorerRoom({ stars, onOpen, layout = [], arranging = false, onLayoutC
       })
     : [];
   const zOf = (y) => Math.round(100 - y);
+  /* Thú cưng đặt lên giường luôn nằm lớp TRÊN giường */
+  const bedIt = core && unlocked(1) ? coreItems.find((c) => c.round.id === 1) : null;
+  const bedZ = bedIt ? Math.max(3, 10 + zOf(bedIt.it.y) + (bedIt.it.z || 0)) : 0;
+  const petOverBed = (it, d) => {
+    if (!bedIt || d.cat !== "pets") return false;
+    const bw = bedIt.width * (bedIt.it.s || 1);
+    return Math.abs(it.x - bedIt.it.x) < bw * 0.5 && it.y >= bedIt.it.y - 2 && it.y <= bedIt.it.y + bw * 0.9;
+  };
   const selRing = (uid) => (sel === uid ? "rounded-xl outline-dashed outline-2 outline-[#E86A92]" : "");
 
   return (
@@ -4556,7 +4580,7 @@ function ExplorerRoom({ stars, onOpen, layout = [], arranging = false, onLayoutC
               bottom: `${it.y}%`,
               width: `${d.w * (it.s || 1)}%`,
               transform: `translateX(-50%) scaleX(${it.f ? -1 : 1})`,
-              zIndex: arranging && dragging === it.uid ? 1000 : Math.max(3, 10 + zOf(it.y) + (it.z || 0)),
+              zIndex: arranging && dragging === it.uid ? 1000 : petOverBed(it, d) ? bedZ + 6 + Math.max(0, it.z || 0) : Math.max(3, 10 + zOf(it.y) + (it.z || 0)),
             }}
           >
             <DecorArt id={it.id} className="pointer-events-none h-auto w-full drop-shadow-[0_3px_0_rgba(74,53,37,.2)]" />

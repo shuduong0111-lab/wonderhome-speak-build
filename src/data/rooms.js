@@ -92,3 +92,87 @@ export const GARDEN_LIGHTS = [
   { id: "golden", vi: "Chiều vàng", en: "Golden afternoon", overlay: { background: "linear-gradient(160deg, rgba(255,214,140,.85), rgba(255,226,170,.6))", mixBlendMode: "multiply", opacity: 0.75 } },
   { id: "sunset", vi: "Hoàng hôn", en: "Sunset", overlay: { background: "linear-gradient(180deg, rgba(255,150,130,.9), rgba(250,170,140,.7) 50%, rgba(190,150,200,.7))", mixBlendMode: "multiply", opacity: 0.7 } },
 ];
+
+/* ---- Vùng đi bộ & vật cản cho nhân vật ----
+   Toạ độ % theo khung phòng: x từ trái, y = vị trí bàn chân tính từ dưới lên.
+   walkPolygon = mặt sàn đi được (đã chừa mép tường); obstacles = hộp cố định của phòng (tủ bếp, lò sưởi, gác lửng…). */
+export const WALK = {
+  explore: {
+    poly: [[18, 27], [38, 38], [62, 49], [92, 31], [50, 5]],
+    obstacles: [[66, 79, 43, 52], [18, 39, 30, 60]], // lò sưởi, gác lửng + lan can
+  },
+  living: { poly: [[24, 29], [50, 45], [77, 29], [50, 6]], obstacles: [] },
+  study: { poly: [[24, 29], [50, 45], [77, 29], [50, 6]], obstacles: [] },
+  kitchen: { poly: [[30, 27], [55, 42], [78, 30], [50, 6]], obstacles: [[22, 56, 28, 52]] }, // dãy tủ bếp & bồn rửa
+  garden: { poly: [[11, 52], [48, 71], [89, 52], [50, 27]], obstacles: [] }, // cả sân trên tới sát hàng rào
+};
+
+/* Món đồ không cản đường: thảm (nằm sát sàn), đồ treo tường, đồ đặt trên bàn, thú cưng */
+const NO_BLOCK = /(rug|spice_shelf|tea_tray|desk_lamp|globe|notebooks|watering_can|lantern_wall)/;
+export const blocksWalk = (id, cat) => !(cat === "pets" || NO_BLOCK.test(id || ""));
+
+/* Hộp chân của 1 món: rộng theo bề ngang ảnh, sâu ~30% bề ngang (hướng vào trong phòng) */
+export const footprint = (x, y, w) => [x - w * 0.42, x + w * 0.42, y - 1, y + Math.max(3, w * 0.3)];
+
+const inPoly = ([x, y], poly) => {
+  let ins = false;
+  for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
+    const [xi, yi] = poly[i], [xj, yj] = poly[j];
+    if (yi > y !== yj > y && x < ((xj - xi) * (y - yi)) / (yj - yi) + xi) ins = !ins;
+  }
+  return ins;
+};
+const inBox = ([x, y], b) => x >= b[0] && x <= b[1] && y >= b[2] && y <= b[3];
+const nearestOnPoly = ([x, y], poly) => {
+  let best = null, bd = Infinity;
+  for (let i = 0; i < poly.length; i++) {
+    const [ax, ay] = poly[i], [bx, by] = poly[(i + 1) % poly.length];
+    const dx = bx - ax, dy = by - ay;
+    const t = Math.max(0, Math.min(1, ((x - ax) * dx + (y - ay) * dy) / (dx * dx + dy * dy || 1)));
+    const px = ax + t * dx, py = ay + t * dy, d = (px - x) ** 2 + (py - y) ** 2;
+    if (d < bd) { bd = d; best = [px, py]; }
+  }
+  // đẩy nhẹ vào trong
+  const cx = poly.reduce((s, p) => s + p[0], 0) / poly.length, cy = poly.reduce((s, p) => s + p[1], 0) / poly.length;
+  return [best[0] + (cx - best[0]) * 0.04, best[1] + (cy - best[1]) * 0.04];
+};
+
+/* Tính điểm đến hợp lệ: kẹp vào mặt sàn, không đứng trong vật cản, dừng trước vật cản nếu đường đi cắt qua */
+export function resolveWalk(roomId, from, to, extra = []) {
+  const cfg = WALK[roomId] || WALK.living;
+  const boxes = [...cfg.obstacles, ...extra];
+  const free = (p) => inPoly(p, cfg.poly) && !boxes.some((b) => inBox(p, b));
+  let t = [to.x, to.y];
+  if (!inPoly(t, cfg.poly)) t = nearestOnPoly(t, cfg.poly);
+  const hit = boxes.find((b) => inBox(t, b));
+  if (hit) {
+    // ra mép gần nhất của hộp (ưu tiên đứng phía trước món đồ)
+    const opts = [[t[0], hit[2] - 0.8], [hit[0] - 0.8, t[1]], [hit[1] + 0.8, t[1]], [t[0], hit[3] + 0.8]];
+    opts.sort((a, b) => (a[0] - t[0]) ** 2 + (a[1] - t[1]) ** 2 - ((b[0] - t[0]) ** 2 + (b[1] - t[1]) ** 2));
+    t = opts.find(free) || [from.x, from.y];
+  }
+  // đi thẳng; nếu bị chặn thì thử vòng qua 1 điểm rẽ, cuối cùng mới dừng trước vật cản
+  const f = [from.x, from.y];
+  if (!free(f)) return [{ x: t[0], y: t[1] }];
+  const seg = (a, b) => {
+    const steps = 40;
+    let last = a;
+    for (let i = 1; i <= steps; i++) {
+      const q = [a[0] + ((b[0] - a[0]) * i) / steps, a[1] + ((b[1] - a[1]) * i) / steps];
+      if (!free(q)) return { ok: false, last };
+      last = q;
+    }
+    return { ok: true, last: b };
+  };
+  if (seg(f, t).ok) return [{ x: t[0], y: t[1] }];
+  const vias = [[t[0], f[1]], [f[0], t[1]]];
+  for (const b of boxes) vias.push([b[0] - 1.5, b[2] - 1.5], [b[1] + 1.5, b[2] - 1.5], [b[0] - 1.5, b[3] + 1.5], [b[1] + 1.5, b[3] + 1.5]);
+  const good = vias.filter((v) => free(v) && seg(f, v).ok && seg(v, t).ok);
+  if (good.length) {
+    const len = (v) => Math.hypot(v[0] - f[0], v[1] - f[1]) + Math.hypot(t[0] - v[0], t[1] - v[1]);
+    good.sort((a, b) => len(a) - len(b));
+    return [{ x: good[0][0], y: good[0][1] }, { x: t[0], y: t[1] }];
+  }
+  const l = seg(f, t).last;
+  return [{ x: l[0], y: l[1] }];
+}

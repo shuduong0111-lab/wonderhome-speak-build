@@ -1,0 +1,30 @@
+@import "tailwindcss";
+
+:root {
+  --cream: #fffdf7;
+  --wood: #f5e6d3;
+  --brown: #4a3525;
+}
+html, body, #root { min-height: 100%; }
+body {
+  margin: 0;
+  background: var(--cream);
+  color: var(--brown);
+  font-family: "Nunito", system-ui, sans-serif;
+  -webkit-tap-highlight-color: transparent;
+}
+.font-title { font-family: "Baloo 2", "Nunito", system-ui, sans-serif; }
+.sketch { box-shadow: 0 2px 10px rgba(74,53,37,.07); }
+.sketch-sm { box-shadow: none; }
+.paper-dots { background-image: radial-gradient(#ecdcc6 1px, transparent 1px); background-size: 18px 18px; }
+@keyframes wh-bob { 0%,100% { transform: translate(-50%, 0); } 50% { transform: translate(-50%, -8px); } }
+@keyframes wh-pulse { 0% { box-shadow: 0 0 0 0 rgba(232,106,146,.55); } 100% { box-shadow: 0 0 0 18px rgba(232,106,146,0); } }
+@keyframes wh-pop { 0% { transform: scale(.6); opacity: 0; } 70% { transform: scale(1.08); } 100% { transform: scale(1); opacity: 1; } }
+@keyframes wh-shake { 0%,100% { transform: translateX(0); } 25% { transform: translateX(-6px); } 75% { transform: translateX(6px); } }
+.wh-bob { animation: wh-bob 2.2s ease-in-out infinite; }
+.wh-pulse { animation: wh-pulse 1.1s ease-out infinite; }
+.wh-pop { animation: wh-pop .35s ease-out both; }
+.wh-shake { animation: wh-shake .3s ease-in-out 2; }
+
+/* chừa góc dưới phải cho nhãn Powered by Netlify */
+body { padding-bottom: 56px; }

@@ -1,0 +1,157 @@
+{
+  "beanbag_sofa": {
+    "src": "/items/beanbag_sofa.png",
+    "w": 393,
+    "h": 390
+  },
+  "bear_cushion": {
+    "src": "/items/bear_cushion.png",
+    "w": 408,
+    "h": 369
+  },
+  "bed_wooden": {
+    "src": "/items/bed_wooden.png",
+    "w": 512,
+    "h": 468
+  },
+  "bedding_stack": {
+    "src": "/items/bedding_stack.png",
+    "w": 456,
+    "h": 382
+  },
+  "book_stack": {
+    "src": "/items/book_stack.png",
+    "w": 389,
+    "h": 372
+  },
+  "bookshelf_full": {
+    "src": "/items/bookshelf_full.png",
+    "w": 297,
+    "h": 506
+  },
+  "chair_yellow": {
+    "src": "/items/chair_yellow.png",
+    "w": 319,
+    "h": 435
+  },
+  "dining_table_round": {
+    "src": "/items/dining_table_round.png",
+    "w": 489,
+    "h": 431
+  },
+  "explorer_backpack": {
+    "src": "/items/explorer_backpack.png",
+    "w": 414,
+    "h": 432
+  },
+  "fridge_mini_mint": {
+    "src": "/items/fridge_mini_mint.png",
+    "w": 330,
+    "h": 460
+  },
+  "globe": {
+    "src": "/items/globe.png",
+    "w": 336,
+    "h": 464
+  },
+  "halong_dragon": {
+    "src": "/items/halong_dragon.png",
+    "w": 470,
+    "h": 436
+  },
+  "halong_dragon_large": {
+    "src": "/items/halong_dragon_large.png",
+    "w": 845,
+    "h": 810
+  },
+  "hoian_lantern": {
+    "src": "/items/hoian_lantern.png",
+    "w": 266,
+    "h": 479
+  },
+  "hoian_lantern_large": {
+    "src": "/items/hoian_lantern_large.png",
+    "w": 437,
+    "h": 904
+  },
+  "kettle_toaster": {
+    "src": "/items/kettle_toaster.png",
+    "w": 455,
+    "h": 355
+  },
+  "kitchen_counter_stove": {
+    "src": "/items/kitchen_counter_stove.png",
+    "w": 493,
+    "h": 468
+  },
+  "nightstand_lamp": {
+    "src": "/items/nightstand_lamp.png",
+    "w": 311,
+    "h": 464
+  },
+  "pan_rack": {
+    "src": "/items/pan_rack.png",
+    "w": 345,
+    "h": 407
+  },
+  "pancakes_plate": {
+    "src": "/items/pancakes_plate.png",
+    "w": 464,
+    "h": 322
+  },
+  "plants_potted": {
+    "src": "/items/plants_potted.png",
+    "w": 407,
+    "h": 420
+  },
+  "rug_round_fluffy": {
+    "src": "/items/rug_round_fluffy.png",
+    "w": 529,
+    "h": 318
+  },
+  "study_desk_laptop": {
+    "src": "/items/study_desk_laptop.png",
+    "w": 427,
+    "h": 455
+  },
+  "teacher_bobo": {
+    "src": "/items/teacher_bobo.png",
+    "w": 361,
+    "h": 1007
+  },
+  "teacher_bobo_polo": {
+    "src": "/items/teacher_bobo_polo.png",
+    "w": 436,
+    "h": 899
+  },
+  "teacher_khanhkhanh": {
+    "src": "/items/teacher_khanhkhanh.png",
+    "w": 433,
+    "h": 903
+  },
+  "teacher_susu": {
+    "src": "/items/teacher_susu.png",
+    "w": 442,
+    "h": 935
+  },
+  "trophy": {
+    "src": "/items/trophy.png",
+    "w": 301,
+    "h": 367
+  },
+  "wall_painting": {
+    "src": "/items/wall_painting.png",
+    "w": 352,
+    "h": 403
+  },
+  "yearbook": {
+    "src": "/items/yearbook.png",
+    "w": 433,
+    "h": 436
+  },
+  "yearbook_unit3": {
+    "src": "/items/yearbook_unit3.png",
+    "w": 440,
+    "h": 440
+  }
+}

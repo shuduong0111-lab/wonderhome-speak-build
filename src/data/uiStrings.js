@@ -1,0 +1,196 @@
+/* ============================================================================
+   UI_STRINGS – từ điển giao diện 2 chế độ
+   · vi: Song ngữ Việt – Anh (chữ tiếng Việt, kèm thuật ngữ tiếng Anh khi cần)
+   · en: 100% tiếng Anh
+   Dùng: const { t } = useLang(); t("shop") hoặc t("coinsN", { n: 20 })
+   ============================================================================ */
+export const UI_STRINGS = {
+  /* --- Thanh trên & chung --- */
+  appSub: { vi: "Speak & Build · Nói để xây nhà", en: "Speak & Build" },
+  walk: { vi: "🗺️ Đi dạo phố & kỳ quan", en: "🗺️ Explore the town & wonders" },
+  walkShort: { vi: "🗺️ Đi dạo", en: "🗺️ Explore" },
+  wardrobe: { vi: "👗 Tủ đồ & Nhân vật", en: "👗 Wardrobe" },
+  wardrobeTitle: { vi: "👗 Phòng thay đồ", en: "👗 Dressing room" },
+  shop: { vi: "🛍️ Cửa hàng", en: "🛍️ Shop" },
+  teacherBtn: { vi: "🔑 Giáo viên", en: "🔑 Teacher" },
+  logout: { vi: "Đăng xuất", en: "Log out" },
+  teacherTag: { vi: "Giáo viên", en: "Teacher" },
+  coinsTitle: { vi: "Xu dùng để mua đồ", en: "Coins buy items" },
+  langTitle: { vi: "Chọn ngôn ngữ giao diện: EN = 100% tiếng Anh · VI = song ngữ Việt – Anh", en: "Interface language: EN = English only · VI = Vietnamese + English" },
+  soundTitle: { vi: "Bật/tắt âm thanh", en: "Sound on/off" },
+  volume: { vi: "Âm lượng", en: "Volume" },
+  loading: { vi: "Đang mở cửa ngôi nhà… 🏡", en: "Opening the house… 🏡" },
+  close: { vi: "Đóng", en: "Close" },
+  back: { vi: "Quay lại", en: "Back" },
+  start: { vi: "Bắt đầu ▶", en: "Start ▶" },
+  open: { vi: "ĐANG MỞ", en: "OPEN" },
+  free: { vi: "Miễn phí", en: "Free" },
+  owned: { vi: "Đã có", en: "Owned" },
+  ownedCheck: { vi: "✔ Đã có", en: "✔ Owned" },
+  wearing: { vi: "Đang đeo · bấm để tháo", en: "Wearing · tap to remove" },
+  needStars: { vi: "⭐ đủ {n} sao", en: "⭐ {n} stars" },
+  coinsStars: { vi: "🪙 {c} xu · ⭐ {s} sao", en: "🪙 {c} coins · ⭐ {s} stars" },
+  noImg: { vi: "Chưa có ảnh", en: "No image yet" },
+  boy: { vi: "👦 Nam", en: "👦 Boy" },
+  girl: { vi: "👧 Nữ", en: "👧 Girl" },
+
+  /* --- Phòng --- */
+  room_living: { vi: "Phòng Khách", en: "Living Room" },
+  room_study: { vi: "Phòng Học", en: "Study Room" },
+  room_kitchen: { vi: "Nhà Bếp", en: "Kitchen" },
+  room_explore: { vi: "Phòng Thám Hiểm", en: "Explorer Room" },
+  room_garden: { vi: "Vườn Cây", en: "Garden" },
+  roomLocked: { vi: "Phòng này đang khóa. Cùng khám phá Phòng Thám Hiểm (Unit 5) trước nhé!", en: "This room is locked. Explore the Explorer Room (Unit 5) first!" },
+  goExplore: { vi: "🧭 Tới Phòng Thám Hiểm", en: "🧭 Go to the Explorer Room" },
+  unlockedN: { vi: "Đã mở {n}/6 vật phẩm", en: "{n}/6 items unlocked" },
+  arrange: { vi: "🪄 Sắp xếp phòng", en: "🪄 Arrange room" },
+  passHint: { vi: "⭐ Đạt từ {n} sao trở lên để mở khóa vật phẩm tiếp theo.", en: "⭐ Get {n} stars or more to unlock the next item." },
+  itemNo: { vi: "Vật phẩm số {n}", en: "Item {n}" },
+  lockedItem: { vi: "🔒 Vật phẩm số {n} đang khóa. Hãy đạt ít nhất {p} sao ở vật phẩm số {m} nhé!", en: "🔒 Item {n} is locked. Get at least {p} stars on item {m} first!" },
+
+  /* --- Thẻ luật chơi --- */
+  randomN: { vi: "🎲 Mỗi lượt bốc ngẫu nhiên {n} câu", en: "🎲 {n} random questions each play" },
+  seeHandbook: { vi: "📖 Xem lý thuyết trong Sổ tay trước", en: "📖 Read the Handbook first" },
+
+  /* --- Đang chơi --- */
+  handbook: { vi: "📖 Sổ tay tra cứu", en: "📖 Handbook" },
+  home: { vi: "← Quay lại", en: "← Back" },
+
+  /* --- Kết quả --- */
+  roundDone: { vi: "Vật phẩm số {n} hoàn thành!", en: "Item {n} complete!" },
+  scorePct: { vi: "Điểm: {n}%", en: "Score: {n}%" },
+  res3: { vi: "Hoàn hảo! Con là nhà thám hiểm xuất sắc! 🎉", en: "Perfect! You are a super explorer! 🎉" },
+  res2: { vi: "Rất tốt! Con đã vượt qua thử thách.", en: "Great job! You passed the challenge." },
+  res1: { vi: "Con cần thêm chút luyện tập. Chơi lại để đạt ít nhất 2 sao nhé!", en: "A little more practice! Play again to get at least 2 stars." },
+  nowUnlocked: { vi: "🔓 Đã mở khóa vật phẩm số {n}: {name}!", en: "🔓 Item {n} unlocked: {name}!" },
+  earned: { vi: "+{n} 🪙 xu", en: "+{n} 🪙 coins" },
+  playAgain: { vi: "↻ Chơi lại", en: "↻ Play again" },
+  nextItem: { vi: "Vật phẩm số {n} ➜", en: "Item {n} ➜" },
+  backRoom: { vi: "Về phòng", en: "Back to room" },
+  coinBreak: { vi: "{c} câu đúng × 5 + 20 hoàn thành vòng{b}", en: "{c} correct × 5 + 20 round bonus{b}" },
+  bossBonus: { vi: " + 30 Boss", en: " + 30 Boss" },
+  bossBreak: { vi: "20 hoàn thành vòng + 30 thưởng Boss", en: "20 round bonus + 30 Boss bonus" },
+  checkin: { vi: "📅 Điểm danh hôm nay: +15 xu!", en: "📅 Daily check-in: +15 coins!" },
+
+  /* --- Cách kiếm xu --- */
+  earnTitle: { vi: "🪙 Cách kiếm Xu", en: "🪙 How to earn coins" },
+  earn1: { vi: "+5 Xu / câu đúng", en: "+5 coins per correct answer" },
+  earn2: { vi: "+20 Xu / hoàn thành 1 vòng", en: "+20 coins per finished round" },
+  earn3: { vi: "+15 Xu điểm danh mỗi ngày", en: "+15 coins daily check-in" },
+  earn4: { vi: "+30 Xu Boss Challenge", en: "+30 coins Boss Challenge" },
+  priceRange: { vi: "Giá đồ: 30–150 Xu", en: "Prices: 30–150 coins" },
+
+  /* --- Phòng thay đồ --- */
+  tabOutfit: { vi: "👕 Trang phục", en: "👕 Outfits" },
+  tabHead: { vi: "🎩 Mũ & Kính", en: "🎩 Hats & Glasses" },
+  tabBack: { vi: "🎒 Ba lô & Vật cầm tay", en: "🎒 Bags & Handhelds" },
+  tabPet: { vi: "🐾 Thú cưng", en: "🐾 Pets" },
+  layers: { vi: "Đang mặc (mỗi lớp 1 món)", en: "Wearing (1 item per layer)" },
+  slot_head: { vi: "Mũ / Băng đô", en: "Hat / Headband" },
+  slot_eyes: { vi: "Kính", en: "Glasses" },
+  slot_neck: { vi: "Đeo cổ", en: "Neck" },
+  slot_back: { vi: "Ba lô / Vật cầm tay", en: "Bag / Handheld" },
+  slot_pet: { vi: "Thú cưng", en: "Pet" },
+  upDown: { vi: "↕ Lên / Xuống", en: "↕ Up / Down" },
+  leftRight: { vi: "↔ Trái / Phải", en: "↔ Left / Right" },
+  size: { vi: "⤢ To / Nhỏ", en: "⤢ Size" },
+  removeIt: { vi: "Tháo", en: "Remove" },
+  nothingWorn: { vi: "Chưa đeo phụ kiện nào. Chọn ở tủ đồ bên phải – đeo cùng lúc được 1 mũ + 1 kính + 1 ba lô/vật cầm tay + 1 thú cưng.", en: "No accessories yet. Pick from the wardrobe – wear 1 hat + 1 glasses + 1 bag/handheld + 1 pet together." },
+  reset: { vi: "↺ Mặc lại", en: "↺ Reset" },
+  save: { vi: "💾 Lưu", en: "💾 Save" },
+  hintOutfit: { vi: "Trang phục lọc theo Nam / Nữ. Bộ có ổ khóa mở bằng Xu kiếm được khi làm bài.", en: "Outfits are filtered by Boy / Girl. Locked outfits are bought with coins you earn." },
+  hintHead: { vi: "Mũ, băng đô gắn lên đầu, kính gắn lên mắt. Mỗi lớp đeo 1 món, các lớp đeo cùng lúc được.", en: "Hats and headbands go on the head, glasses on the eyes. One item per layer – layers stack." },
+  hintBack: { vi: "Ba lô đeo sau lưng, vật cầm tay ở phía trước. Chọn món khác sẽ thay món cũ ở lớp này.", en: "Backpacks go on the back, handhelds in front. A new pick replaces the old one in this layer." },
+  hintPet: { vi: "Thú cưng đứng cạnh chân và đi theo con khắp nơi.", en: "Your pet stands beside you and follows you everywhere." },
+  savedAvatar: { vi: "💾 Đã lưu nhân vật của con!", en: "💾 Character saved!" },
+
+  /* --- Cửa hàng --- */
+  tabDecor: { vi: "🏡 Đồ trang trí", en: "🏡 Home decor" },
+  tabCostume: { vi: "✨ Trang phục đặc biệt", en: "✨ Special outfits" },
+  tabAcc: { vi: "🎩 Phụ kiện", en: "🎩 Accessories" },
+  tabBox: { vi: "🎁 Túi mù", en: "🎁 Blind box" },
+  cat_plants: { vi: "🌿 Cây cảnh & Hoa", en: "🌿 Plants & Flowers" },
+  cat_lights: { vi: "🏮 Đèn & Tranh kỳ quan", en: "🏮 Lamps & Wonder art" },
+  cat_furniture: { vi: "🪑 Kệ sách & Bàn ghế gỗ", en: "🪑 Shelves & Wooden furniture" },
+  cat_rugs: { vi: "🧶 Thảm & Gối lười", en: "🧶 Rugs & Bean bags" },
+  cat_pets: { vi: "🐾 Thú cưng", en: "🐾 Pets" },
+  inStock: { vi: "Trong kho: {n}", en: "In storage: {n}" },
+  decorHint: { vi: "Đồ đã mua nằm trong kho của chế độ “🪄 Sắp xếp phòng” để con kéo thả vào phòng.", en: "Bought items wait in “🪄 Arrange room” storage – drag them into your room." },
+  boxText: { vi: "Mỗi Túi mù chứa ngẫu nhiên 1 món: đồ trang trí, phụ kiện hoặc cả một bộ trang phục đặc biệt chưa có!", en: "Each blind box holds 1 random surprise: decor, an accessory or a whole special outfit!" },
+  openBox: { vi: "Mở Túi mù – 🪙 {n}", en: "Open a blind box – 🪙 {n}" },
+  youGot: { vi: "Con nhận được:", en: "You got:" },
+  bought: { vi: "Đã mua {name}! Món đồ đã được đặt vào phòng.", en: "You bought {name}! It is now in your room." },
+  unlockedItem: { vi: "🔓 Đã mở khóa {name}!", en: "🔓 Unlocked {name}!" },
+  savedLayout: { vi: "💾 Đã lưu bố cục căn phòng!", en: "💾 Room layout saved!" },
+
+  /* --- Sân khấu & câu hỏi --- */
+  yourAnswer: { vi: "Em chọn", en: "Your answer" },
+  rightAnswer: { vi: "Đáp án đúng", en: "Correct answer" },
+  reviewOk: { vi: "✔ Chính xác! Xem lại nhé!", en: "✔ Correct! Let's review." },
+  reviewBad: { vi: "✘ Chưa đúng – Xem lại nhé!", en: "✘ Not quite – let's review." },
+  explain: { vi: "💡 Giải thích chi tiết: ", en: "💡 Explanation: " },
+  listenSentence: { vi: "🔊 Nghe câu", en: "🔊 Listen" },
+  readFull: { vi: "Bây giờ đọc to cả câu hoàn chỉnh (đáp án đúng)", en: "Now read the full correct sentence aloud" },
+  readAloud: { vi: "Đọc to câu này", en: "Read this aloud" },
+  accuracy: { vi: "Độ chính xác:", en: "Accuracy:" },
+  heard: { vi: "Máy nghe được:", en: "I heard:" },
+  youSay: { vi: "Con đang nói: ", en: "You are saying: " },
+  attempts: { vi: "Số lần thử: {n} – điểm cao nhất được giữ lại.", en: "Tries: {n} – your best score counts." },
+  legend: { vi: "● Xanh: rõ (≥85%) · ● Cam: máy chưa chắc chắn · ● Đỏ: sai / nuốt âm. Bấm từ cam hoặc đỏ để nghe chậm 0.7x.", en: "● Green: clear (≥85%) · ● Orange: not sure · ● Red: wrong / sound missing. Tap orange or red words to hear them at 0.7x." },
+
+  /* --- Sổ tay --- */
+  hb_vocab: { vi: "📚 {n} từ vựng", en: "📚 {n} words" },
+  hb_pron: { vi: "👄 Phát âm /t/ /d/", en: "👄 Pronunciation /t/ /d/" },
+  hb_grammar: { vi: "📘 Ngữ pháp", en: "📘 Grammar" },
+  hb_phrases: { vi: "💬 Mẫu câu đề nghị", en: "💬 Suggestion phrases" },
+  hb_info: { vi: "🗺️ Thẻ Hạ Long", en: "🗺️ Ha Long card" },
+  hb_search: { vi: "Tìm từ…", en: "Search words…" },
+  hb_suggest: { vi: "💬 Đưa ra đề nghị", en: "💬 Making suggestions" },
+  hb_agree: { vi: "👍 Đồng ý", en: "👍 Agreeing" },
+  hb_disagree: { vi: "🙅 Từ chối lịch sự", en: "🙅 Saying no politely" },
+  hb_boss: { vi: "Sơ đồ 5 nhánh của Thử thách Boss", en: "Boss Challenge 5-branch map" },
+  hb_part1: { vi: "Phần 1: Danh từ đếm được & không đếm được – Lượng từ", en: "Part 1: Countable & uncountable nouns – Quantifiers" },
+  hb_part2: { vi: "Phần 2: Động từ khuyết thiếu must / mustn't", en: "Part 2: Modal verbs must / mustn't" },
+  hb_coach: { vi: "Cô Khanh Khanh: Đây là Sổ tay của con. Bấm 🔊 để nghe từng từ và câu ví dụ nhé!", en: "Ms Khanh Khanh: This is your Handbook. Tap 🔊 to hear every word and example!" },
+
+  /* --- Lời cô giáo --- */
+  coach_pron: { vi: "Nghe mẫu rồi bấm 🎤 đọc to. Nhớ bật rõ âm cuối /t/ (không rung) và /d/ (cổ rung) nhé!", en: "Listen first, then tap 🎤 and read aloud. Make the final /t/ (no voice) and /d/ (voiced) clear!" },
+  coach_vocab: { vi: "Đọc kỹ gợi ý rồi chọn đúng từ vựng. Sai cũng không sao, đọc phần giải thích nhé!", en: "Read the clue carefully and pick the right word. Mistakes are fine – read the explanation!" },
+  coach_grammar: { vi: "Nhìn danh từ đếm được hay không đếm được, khẳng định hay phủ định, rồi chọn từ đúng.", en: "Is the noun countable or uncountable? Positive or negative? Then choose the right word." },
+  coach_must: { vi: "Việc bắt buộc / nên làm để an toàn → must; việc bị cấm → mustn't. Đọc kỹ tình huống rồi chọn nhé!", en: "Something you have to do → must; something not allowed → mustn't. Read the situation, then choose!" },
+  coach_someany: { vi: "Câu khẳng định dùng some; câu phủ định và câu hỏi dùng any.", en: "Use some in positive sentences; use any in negatives and questions." },
+  coach_comm: { vi: "Nghe bạn nói rồi đáp lại tự nhiên. Khi thuyết minh, nói to và rõ cho du khách nhé!", en: "Listen to your friend and reply naturally. When you give a tour, speak loudly and clearly!" },
+  praise_pron: { vi: "Giỏi quá! Âm cuối rất rõ ràng!", en: "Wonderful! Your final sounds are so clear!" },
+  fix_pron: { vi: "Gần được rồi! Bấm vào từ màu đỏ để nghe chậm rồi thử lại nhé.", en: "Almost! Tap the red words to hear them slowly, then try again." },
+  praise_bobo: { vi: "Chính xác! Con giỏi lắm!", en: "Correct! Well done!" },
+  fix_bobo: { vi: "Chưa đúng rồi. Cô Bobo giải thích ngay bên dưới nhé!", en: "Not quite. Ms Bobo explains it right below!" },
+  praise_khanh: { vi: "Tuyệt vời! Câu trả lời rất tự nhiên!", en: "Excellent! That sounds so natural!" },
+  fix_khanh: { vi: "Mình thử câu khác nhé – xem lời giải thích bên dưới.", en: "Let's try another way – see the explanation below." },
+
+  /* --- Màn chào mừng --- */
+  welcomeHi: { vi: "Chào mừng con đến với WonderHome!", en: "Welcome to WonderHome!" },
+  welcomeSub: { vi: "Welcome to WonderHome! Ba cô giáo đang chờ con trước cửa ngôi nhà tiếng Anh.", en: "Your three teachers are waiting for you at the door of the English house." },
+  enterHouse: { vi: "🏡 Bước vào WonderHome", en: "🏡 Enter WonderHome" },
+
+  /* --- Đăng nhập & hướng dẫn --- */
+  tagline: { vi: "Nói tiếng Anh để xây ngôi nhà mơ ước! Mỗi vật phẩm là một thử thách nói.", en: "Speak English to build your dream house! Every item is a speaking challenge." },
+  google: { vi: "Đăng nhập với Google", en: "Sign in with Google" },
+  googleBusy: { vi: "Đang chuyển tới Google…", en: "Going to Google…" },
+  demo: { vi: "🎮 Chế độ Demo (không cần tài khoản)", en: "🎮 Demo mode (no account)" },
+  teacherPortal: { vi: "🔑 Cổng Quản trị Giáo viên", en: "🔑 Teacher portal" },
+  tutTitle: { vi: "Hướng dẫn nhanh", en: "Quick guide" },
+  tutHi: { vi: "Chào {name}! Cô Khanh Khanh sẽ chỉ con cách chơi nhé. Bảng này chỉ hiện 1 lần thôi đó!", en: "Hi {name}! Ms Khanh Khanh will show you how to play. This guide only appears once!" },
+  tut1: { vi: "Phòng Thám Hiểm mở sẵn. Các phòng khác mở bằng Xu con kiếm được.", en: "The Explorer Room is open. Other rooms are opened with the coins you earn." },
+  tut2: { vi: "Bấm vào vật phẩm số 1 (Giường ngủ) để bắt đầu. Các vật phẩm mở khóa lần lượt từ 1 đến 6.", en: "Tap item 1 (Bed) to start. Items unlock one by one from 1 to 6." },
+  tut3: { vi: "Đạt từ 2 sao trở lên ở vòng trước thì vật phẩm tiếp theo tự động mở khóa.", en: "Get 2 stars or more to unlock the next item." },
+  tut4: { vi: "Bấm “Nghe mẫu” để nghe cô đọc, “🎤 Bấm và nói” để nói. Chữ hiện trực tiếp khi con nói.", en: "Tap “Listen” to hear the model and “🎤 Tap & speak” to talk. Your words appear as you speak." },
+  tut5: { vi: "Từ màu XANH là con đọc đúng, màu ĐỎ là thiếu/sai – bấm vào từ đỏ để nghe đọc chậm.", en: "GREEN words are correct, RED words are missing or wrong – tap a red word to hear it slowly." },
+  tut6: { vi: "Dùng Chrome hoặc Edge, đeo tai nghe có micro và bấm “Cho phép” khi trình duyệt hỏi quyền micro.", en: "Use Chrome or Edge, wear a headset and tap “Allow” when the browser asks for the microphone." },
+  whichClass: { vi: "Con học lớp nào?", en: "Which class are you in?" },
+  tutGo: { vi: "Con hiểu rồi, bắt đầu thôi! ➜", en: "Got it, let's go! ➜" },
+};
+
+export function fmtStr(s, vars) {
+  if (!vars) return s;
+  return s.replace(/\{(\w+)\}/g, (_, k) => (vars[k] != null ? vars[k] : ""));
+}

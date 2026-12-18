@@ -94,7 +94,7 @@ export function stopVoice() {
  * Đọc mẫu. slow = true → tốc độ chậm 0.7x.
  * opts.unit: thư mục MP3 (mặc định "unit5"); opts.onend: gọi khi đọc xong.
  */
-export function speakVoice(text, { slow = false, onend, unit = "unit5" } = {}) {
+export function speakVoice(text, { slow = false, onend, unit = "unit5", mul = 1 } = {}) {
   const my = ++token;
   const done = () => my === token && onend && onend();
   if (!text) return done();
@@ -121,7 +121,7 @@ export function speakVoice(text, { slow = false, onend, unit = "unit5" } = {}) {
   if (!ss) return done();
   if (!best) loadVoices();
   const parts = chunkText(text);
-  const rate = slow ? 0.68 : 0.92;
+  const rate = (slow ? 0.68 : 0.92) * mul;
   const pitch = slow ? 1.0 : 1.03;
   const sayPart = (i) => {
     if (my !== token) return;

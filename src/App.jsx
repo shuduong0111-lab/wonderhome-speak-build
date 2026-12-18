@@ -3309,6 +3309,167 @@ function QuickFix({ level, fixes }) {
   );
 }
 
+/* Trình phát bài nói mẫu Level 6: ưu tiên file thu sẵn (mp3 → m4a), nếu không có thì đọc từng câu bằng giọng trình duyệt.
+   Tạm dừng giữ nguyên câu đang đọc; Tiếp tục đọc tiếp từ câu đó. Không tự phát khi mở màn. */
+const MODEL_AUDIO = ["/audio/unit5_l6_model.mp3", "/audio/unit5_l6_model.m4a"];
+function ModelTalkPlayer({ text, active = true, onClose }) {
+  const { L } = useLang();
+  const sentences = useMemo(() => text.split(/(?<=[.!?])\s+/).filter(Boolean), [text]);
+  const words = useMemo(() => sentences.map((x) => x.split(/\s+/).length), [sentences]);
+  const totalWords = words.reduce((a, b) => a + b, 0);
+  const [srcIdx, setSrcIdx] = useState(0); // file đang thử; >= MODEL_AUDIO.length = dùng giọng trình duyệt
+  const useFile = srcIdx < MODEL_AUDIO.length;
+  const aRef = useRef(null);
+  const [playing, setPlaying] = useState(false);
+  const [rate, setRate] = useState(1);
+  const [idx, setIdx] = useState(0);
+  const idxRef = useRef(0);
+  const playingRef = useRef(false);
+  const [t, setT] = useState(0);
+  const [dur, setDur] = useState(0);
+  const fmt = (x) => `${Math.floor(x / 60)}:${String(Math.floor(x % 60)).padStart(2, "0")}`;
+  const secsPerWord = 1 / (2.5 * rate);
+  const ttsTime = words.slice(0, idx).reduce((a, b) => a + b, 0) * secsPerWord;
+  const ttsDur = totalWords * secsPerWord;
+
+  const sayFrom = (k) => {
+    if (k >= sentences.length) {
+      playingRef.current = false;
+      setPlaying(false);
+      idxRef.current = 0;
+      setIdx(0);
+      return;
+    }
+    idxRef.current = k;
+    setIdx(k);
+    speakVoice(sentences[k], { mul: rate, onend: () => playingRef.current && sayFrom(k + 1) });
+  };
+  const play = (from) => {
+    playingRef.current = true;
+    setPlaying(true);
+    if (useFile) {
+      const a = aRef.current;
+      if (!a) return;
+      if (from != null) a.currentTime = from;
+      a.playbackRate = rate;
+      a.play().catch(() => setSrcIdx(MODEL_AUDIO.length));
+    } else {
+      stopVoice();
+      setTimeout(() => sayFrom(from != null ? from : idxRef.current), 60);
+    }
+  };
+  const pause = () => {
+    playingRef.current = false;
+    setPlaying(false);
+    if (useFile) aRef.current && aRef.current.pause();
+    else stopVoice();
+  };
+  const stop = () => {
+    pause();
+    if (useFile && aRef.current) aRef.current.currentTime = 0;
+    idxRef.current = 0;
+    setIdx(0);
+    setT(0);
+  };
+  useEffect(() => {
+    if (!active) pause();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [active]);
+  useEffect(() => () => {
+    playingRef.current = false;
+    stopVoice();
+    aRef.current && aRef.current.pause();
+  }, []);
+  useEffect(() => {
+    if (useFile && aRef.current) aRef.current.playbackRate = rate;
+  }, [rate, useFile]);
+
+  const seek = (v) => {
+    if (useFile) {
+      if (aRef.current) aRef.current.currentTime = v;
+      setT(v);
+    } else {
+      idxRef.current = v;
+      setIdx(v);
+      if (playingRef.current) play(v);
+    }
+  };
+  const btn = "inline-flex min-h-[40px] min-w-[40px] items-center justify-center gap-1 rounded-xl border border-[#D9C4A8] bg-white px-3 text-sm font-black text-[#4A3525] hover:bg-[#FBF3E6]";
+  return (
+    <div className="mt-3 rounded-2xl border border-[#BFD7EA] bg-[#F3F9FE] p-3 pb-4">
+      {useFile && (
+        <audio
+          ref={aRef}
+          src={MODEL_AUDIO[srcIdx]}
+          preload="metadata"
+          onError={() => setSrcIdx((k) => k + 1)}
+          onLoadedMetadata={(e) => setDur(e.currentTarget.duration || 0)}
+          onTimeUpdate={(e) => setT(e.currentTarget.currentTime)}
+          onEnded={() => {
+            playingRef.current = false;
+            setPlaying(false);
+          }}
+          className="hidden"
+        />
+      )}
+      <div className="flex flex-wrap items-center gap-2">
+        <div className="mr-auto text-xs font-black uppercase tracking-wide text-[#3C6E91]">🎧 {L("Bài nói mẫu", "Model talk")}</div>
+        <button type="button" className={btn} onClick={() => (playing ? pause() : play())}>
+          {playing ? <>⏸ {L("Tạm dừng", "Pause")}</> : <>▶ {L(idx > 0 || t > 0 ? "Tiếp tục" : "Phát", idx > 0 || t > 0 ? "Resume" : "Play")}</>}
+        </button>
+        <button type="button" className={btn} onClick={() => { stop(); setTimeout(() => play(0), 80); }}>
+          ↺ {L("Nghe lại từ đầu", "Replay")}
+        </button>
+        <button type="button" className={btn} onClick={stop}>
+          ⏹ {L("Dừng", "Stop")}
+        </button>
+        <div className="inline-flex overflow-hidden rounded-xl border border-[#D9C4A8] bg-white text-sm font-black">
+          {[0.75, 1].map((r) => (
+            <button key={r} type="button" onClick={() => setRate(r)} className={`min-h-[40px] px-3 ${rate === r ? "bg-[#DCEBF7] text-[#24506F]" : "text-[#8A6D52]"}`}>
+              {r === 1 ? "1.0x" : "0.75x"}
+            </button>
+          ))}
+        </div>
+        {onClose && (
+          <button type="button" className={btn} onClick={() => { pause(); onClose(); }} aria-label={L("Đóng", "Close")}>
+            ×
+          </button>
+        )}
+      </div>
+      <div className="mt-2 flex items-center gap-2">
+        <input
+          type="range"
+          min={0}
+          max={useFile ? Math.max(1, dur) : sentences.length - 1}
+          step={useFile ? 0.1 : 1}
+          value={useFile ? t : idx}
+          onChange={(e) => seek(Number(e.target.value))}
+          className="h-2 flex-1 accent-[#3C6E91]"
+          style={{ touchAction: "manipulation" }}
+        />
+        <span className="w-[86px] text-right text-xs font-bold tabular-nums text-[#3C6E91]">
+          {useFile ? `${fmt(t)} / ${fmt(dur)}` : `${fmt(ttsTime)} / ${fmt(ttsDur)}`}
+        </span>
+      </div>
+      {!useFile && (
+        <div className="mt-2 max-h-40 overflow-auto rounded-xl bg-white p-2 text-sm font-bold leading-relaxed">
+          {sentences.map((x, k) => (
+            <button
+              key={k}
+              type="button"
+              onClick={() => play(k)}
+              className={`mr-1 rounded px-0.5 text-left ${k === idx && playing ? "bg-[#FFE9A8]" : "hover:bg-[#EEF5FB]"}`}
+            >
+              {x}
+            </button>
+          ))}
+          <div className="mt-1 text-[11px] font-bold text-[#8A9BAA]">{L("Bấm vào một câu để nghe lại đúng câu đó.", "Tap a sentence to hear just that part.")}</div>
+        </div>
+      )}
+    </div>
+  );
+}
+
 function MicDiag({ mic }) {
   if (!mic.diag) return null;
   return (
@@ -4117,6 +4278,7 @@ function Round6({ onFinish }) {
   const mic = useSpeechRecorder();
   const { canUseDemoButton } = useDemoAccess();
   const [phase, setPhase] = useState("brief");
+  const [showModel, setShowModel] = useState(false);
   const [secs, setSecs] = useState(0);
   const [text, setText] = useState("");
   const [result, setResult] = useState(null);
@@ -4243,7 +4405,7 @@ function Round6({ onFinish }) {
               {mic.paused ? <>▶ <T en="Resume listening" vi="Tiếp tục nghe" /></> : <>⏸ <T en="Pause listening" vi="Tạm dừng nghe" /></>}
             </button>
           )}
-          <Btn tone="blue" onClick={() => speak(round6.sampleTalk, { rate: 0.85 })}>
+          <Btn tone="blue" onClick={() => setShowModel((v) => !v)}>
             🔊 <T en="Listen to a model talk" vi="Nghe bài nói mẫu" />
           </Btn>
           {canUseDemoButton && (
@@ -4252,6 +4414,7 @@ function Round6({ onFinish }) {
             </Btn>
           )}
         </div>
+        {showModel && <ModelTalkPlayer text={round6.sampleTalk} active={phase !== "talking"} onClose={() => setShowModel(false)} />}
         <BrowserNotice />
         {(phase === "talking" || text) && (
           <div className="mt-3 max-h-40 overflow-auto rounded-xl border-2 border-[#E5D3BC] bg-white p-3 font-bold">

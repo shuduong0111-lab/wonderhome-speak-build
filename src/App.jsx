@@ -78,6 +78,7 @@ const MIC_ERR_EN = {
   "Không mở được micro trên thiết bị này.": "Couldn't open the microphone on this device.",
   "Trình duyệt chặn nhận dạng giọng nói. Hãy dùng Chrome hoặc Edge và cho phép Micro.": "The browser blocked speech recognition. Use Chrome or Edge and allow the Microphone.",
   "Trình duyệt này chưa hỗ trợ nhận dạng giọng nói (hãy dùng Chrome / Edge). Con vẫn được ghi âm – bấm micro lần nữa để dừng.": "This browser can't recognise speech (use Chrome / Edge). You are still being recorded – tap the mic again to stop.",
+  "Trình duyệt này không chấm được giọng nói (Cốc Cốc, Zalo, Facebook, cửa sổ trong app…). Hãy mở link bằng Google Chrome hoặc Microsoft Edge.": "This browser can't score speech (Coc Coc, Zalo, Facebook, in-app windows…). Please open the link in Google Chrome or Microsoft Edge.",
   "Mất kết nối tới dịch vụ nhận dạng giọng nói. Hãy kiểm tra Internet và dùng Chrome hoặc Edge.": "Lost connection to the speech service. Check the Internet and use Chrome or Edge.",
   "Không tìm thấy micro. Hãy cắm/bật micro rồi thử lại.": "No microphone found. Plug in or turn on the mic and try again.",
   "Chưa nghe thấy giọng con. Hãy bấm micro, chờ 1 giây rồi đọc to, rõ và gần micro hơn nhé.": "I couldn't hear you. Tap the mic, wait 1 second, then read loudly and clearly, closer to the mic.",
@@ -742,7 +743,10 @@ const SR = typeof window !== "undefined" ? window.SpeechRecognition || window.we
 /* Điện thoại (Android/iPhone): micro chỉ phục vụ 1 nơi một lúc. Nếu vừa ghi âm (MediaRecorder) vừa nhận dạng
    (SpeechRecognition) thì bộ nhận dạng thường không nghe được gì → trên điện thoại chỉ bật nhận dạng. */
 const IS_MOBILE = typeof navigator !== "undefined" && /Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent || "");
+/* Trình duyệt có SpeechRecognition nhưng không có dịch vụ nhận dạng của Google → luôn trả về rỗng */
+const NO_SR_SERVICE = typeof navigator !== "undefined" && /coc_coc|CocCoc|Electron|Claude\/|Zalo|FBAN|FBAV|Instagram|Line\//i.test(navigator.userAgent || "");
 const MIC_ERR = {
+  browser: "Trình duyệt này không chấm được giọng nói (Cốc Cốc, Zalo, Facebook, cửa sổ trong app…). Hãy mở link bằng Google Chrome hoặc Microsoft Edge.",
   network: "Mất kết nối tới dịch vụ nhận dạng giọng nói. Hãy kiểm tra Internet và dùng Chrome hoặc Edge.",
   capture: "Không tìm thấy micro. Hãy cắm/bật micro rồi thử lại.",
   nospeech: "Chưa nghe thấy giọng con. Hãy bấm micro, chờ 1 giây rồi đọc to, rõ và gần micro hơn nhé.",
@@ -781,7 +785,7 @@ function useSpeechRecorder() {
     setListening(false);
     Ambient.setDuck(false);
     const text = `${st.final || ""} ${st.interim || ""}`.trim();
-    if (!text && st.rec) setError((er) => er || MIC_ERR.nospeech);
+    if (!text && st.rec) setError((er) => er || (NO_SR_SERVICE ? MIC_ERR.browser : MIC_ERR.nospeech));
     const segs = [...(st.segs || [])];
     if (st.interim && st.interim.trim()) segs.push({ text: st.interim, conf: null });
     st.onDone && st.onDone({ text, segs, blob, url });
@@ -2859,6 +2863,7 @@ function ReviewBox({ picked, answer, explanation: explanationVi, explanationEn }
 function McqSpeak({ prompt, promptVi, options, answer, explanation, sentence, tip, onDone, listen, header }) {
   const [picked, setPicked] = useState(null);
   const [best, setBest] = useState(null);
+  const [tries, setTries] = useState(0);
   const opts = useMemo(() => shuffle(options), [options]);
   useEffect(() => {
     setPicked(null);
@@ -2911,11 +2916,12 @@ function McqSpeak({ prompt, promptVi, options, answer, explanation, sentence, ti
       </div>
       {picked && (
         <>
-          <SpeakPractice target={sentence} tip={tip} label={t("readFull")} onScore={(sc) => setBest((b) => Math.max(b ?? 0, sc))} />
+          <SpeakPractice target={sentence} tip={tip} label={t("readFull")} onScore={(sc) => {
+            setBest((b) => Math.max(b ?? 0, sc));
+            setTries((x) => x + 1);
+          }} />
           <div className="flex justify-end">
-            <Btn tone="brown" disabled={best == null} onClick={() => onDone((right ? 1 : 0) * 0.5 + (best ?? 0) * 0.5)}>
-              <T en="Next ▶" vi="Tiếp tục" />
-            </Btn>
+            <SpeakNext best={best} tries={tries} onClick={() => onDone((right ? 1 : 0) * 0.5 + (best ?? 0) * 0.5)} />
           </div>
         </>
       )}
@@ -2923,18 +2929,47 @@ function McqSpeak({ prompt, promptVi, options, answer, explanation, sentence, ti
   );
 }
 
+/* Nút Tiếp tục sau phần nói: chỉ mở khi đọc đạt ≥ 50%, hoặc đã thử 3 lần (tránh kẹt bài khi micro lỗi) */
+const SPEAK_PASS = 0.5;
+const SPEAK_MAX_TRIES = 3;
+function SpeakNext({ best, tries, onClick }) {
+  const ok = best != null && (best >= SPEAK_PASS || tries >= SPEAK_MAX_TRIES);
+  const left = Math.max(0, SPEAK_MAX_TRIES - tries);
+  return (
+    <div className="flex flex-wrap items-center justify-end gap-2">
+      {!ok && (
+        <span className="text-sm font-bold text-[#8A6D52]">
+          {best == null ? (
+            <T en="Read the sentence aloud to continue." vi="Đọc to câu trên để đi tiếp." />
+          ) : (
+            <T en={`Reach 50% to continue (or ${left} more tries).`} vi={`Cần đạt 50% để đi tiếp (hoặc thử thêm ${left} lần).`} />
+          )}
+        </span>
+      )}
+      <Btn tone="brown" disabled={!ok} onClick={onClick}>
+        <T en="Next ▶" vi="Tiếp tục" />
+      </Btn>
+    </div>
+  );
+}
+
 /* Một bước nói: luyện câu, có nút Tiếp tục sau khi đã thử ít nhất 1 lần */
 function SpeakStep({ target, speakText, vi, label, tip, onDone, header }) {
   const [best, setBest] = useState(null);
-  useEffect(() => setBest(null), [target]);
+  const [tries, setTries] = useState(0);
+  useEffect(() => {
+    setBest(null);
+    setTries(0);
+  }, [target]);
   return (
     <div className="space-y-3">
       {header}
-      <SpeakPractice target={target} speakText={speakText} vi={vi} tip={tip} label={label} capsule={typeof target === "string" ? target : undefined} onScore={(sc) => setBest((b) => Math.max(b ?? 0, sc))} />
+      <SpeakPractice target={target} speakText={speakText} vi={vi} tip={tip} label={label} capsule={typeof target === "string" ? target : undefined} onScore={(sc) => {
+            setBest((b) => Math.max(b ?? 0, sc));
+            setTries((x) => x + 1);
+          }} />
       <div className="flex justify-end">
-        <Btn tone="brown" disabled={best == null} onClick={() => onDone(best ?? 0)}>
-          <T en="Next ▶" vi="Tiếp tục" />
-        </Btn>
+        <SpeakNext best={best} tries={tries} onClick={() => onDone(best ?? 0)} />
       </div>
     </div>
   );
@@ -3133,6 +3168,7 @@ function PackingStep({ onDone }) {
   const [sel, setSel] = useState([]);
   const [checked, setChecked] = useState(null);
   const [best, setBest] = useState(null);
+  const [tries, setTries] = useState(0);
   const okSet = pk.items.filter((i) => i.ok).map((i) => i.word);
   const toggle = (w) => {
     if (checked) return;
@@ -3177,11 +3213,12 @@ function PackingStep({ onDone }) {
       )}
       {checked && (
         <>
-          <SpeakPractice target={pk.say} tip={pk.pronunciationTip} label={<T en="Say your packing suggestion aloud" vi="Đọc to lời đề nghị xếp đồ" />} onScore={(s) => setBest((b) => Math.max(b ?? 0, s))} />
+          <SpeakPractice target={pk.say} tip={pk.pronunciationTip} label={<T en="Say your packing suggestion aloud" vi="Đọc to lời đề nghị xếp đồ" />} onScore={(sc) => {
+            setBest((b) => Math.max(b ?? 0, sc));
+            setTries((x) => x + 1);
+          }} />
           <div className="flex justify-end">
-            <Btn tone="brown" disabled={best == null} onClick={() => onDone(0.5 * checked.score + 0.5 * (best ?? 0))}>
-              <T en="Next ▶" vi="Tiếp tục" />
-            </Btn>
+            <SpeakNext best={best} tries={tries} onClick={() => onDone(0.5 * checked.score + 0.5 * (best ?? 0))} />
           </div>
         </>
       )}

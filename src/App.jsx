@@ -761,6 +761,7 @@ function useSpeechRecorder() {
   const [errCode, setErrCode] = useState(""); // mã lỗi kỹ thuật thật (not-allowed, network, audio-capture, no-speech, NotReadableError…)
   const [diag, setDiag] = useState(""); // các mốc: gum · live · rec · start · audio · sound · speech · result · end · err:…
   const [level, setLevel] = useState(0); // mức âm lượng micro 0..1
+  const [info, setInfo] = useState(""); // label · peak · ctx · size (chẩn đoán)
   const s = useRef({ active: false });
   const urlRef = useRef(null);
 
@@ -807,6 +808,7 @@ function useSpeechRecorder() {
       }
     });
     const [blob] = await Promise.all([recDone, srDone]);
+    const ctxState = st.ac ? st.ac.state : "none";
     // 3) chỉ tắt micro SAU khi cả MediaRecorder và SpeechRecognition đã dừng
     if (st.stream) st.stream.getTracks().forEach((t) => t.stop());
     if (st.ac) st.ac.close().catch(() => {});
@@ -819,13 +821,14 @@ function useSpeechRecorder() {
       note("blob");
     }
     setAudioUrl(url);
+    setInfo(`label: ${st.label || "?"} · peak: ${(st.peak || 0).toFixed(3)} · ctx: ${ctxState} · size: ${blob ? blob.size : 0}`);
     setListening(false);
     setLevel(0);
     Ambient.setDuck(false);
     const text = `${st.final || ""} ${st.interim || ""}`.trim();
     if (!text) {
       if (NO_SR_SERVICE) fail("browser", MIC_ERR.browser);
-      else if (st.stream && st.peak < 0.04) fail("silent", MIC_ERR.silent);
+      else if (st.stream && ctxState === "running" && st.peak < 0.04) fail("silent", MIC_ERR.silent);
       else if (st.rec) fail("no-speech", MIC_ERR.nospeech);
     }
     const segs = [...(st.segs || [])];
@@ -843,6 +846,7 @@ function useSpeechRecorder() {
       setError("");
       setErrCode("");
       setDiag("");
+      setInfo("");
       setLevel(0);
       setListening(true);
       sfx("mic");
@@ -858,6 +862,7 @@ function useSpeechRecorder() {
         st.stream = stream;
         note("gum");
         track = stream.getAudioTracks()[0] || null;
+        st.label = track ? `${track.label || "(no label)"}${track.muted ? " [muted]" : ""}${track.enabled ? "" : " [disabled]"}` : "none";
         if (track && track.readyState === "live") note("live");
         else fail(`track-${track ? track.readyState : "none"}`, MIC_ERR.capture);
         if (!st.active) {
@@ -888,7 +893,11 @@ function useSpeechRecorder() {
           const AC = window.AudioContext || window.webkitAudioContext;
           const ac = new AC();
           st.ac = ac;
-          if (ac.state === "suspended") ac.resume().catch(() => {});
+          try {
+            await ac.resume();
+          } catch {
+            /* bỏ qua */
+          }
           const an = ac.createAnalyser();
           an.fftSize = 512;
           ac.createMediaStreamSource(st.stream).connect(an);
@@ -1023,7 +1032,7 @@ function useSpeechRecorder() {
     []
   );
 
-  return { listening, live, audioUrl, error, errCode, diag, level, start, stop: finish, setAudioUrl };
+  return { listening, live, audioUrl, error, errCode, diag, info, level, start, stop: finish, setAudioUrl };
 }
 
 /* Phát lại bản ghi: báo lỗi phát rõ ràng thay vì im lặng */
@@ -3086,7 +3095,11 @@ function MicDiag({ mic }) {
   if (!mic.diag) return null;
   return (
     <div className="mt-2 flex items-center gap-2 text-[11px] font-bold text-[#9A8B7A]">
-      {mic.diag && <span className="truncate">mic: {mic.diag}</span>}
+      <div className="min-w-0">
+        {mic.diag && <div className="break-words">mic: {mic.diag}</div>}
+        {mic.info && <div className="break-words">{mic.info}</div>}
+        {mic.audioUrl && !mic.listening && <audio controls src={mic.audioUrl} className="mt-1 h-8 max-w-full" />}
+      </div>
     </div>
   );
 }

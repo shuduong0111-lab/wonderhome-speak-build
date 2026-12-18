@@ -31,6 +31,7 @@ import {
   SKILLS,
 } from "./data/unit5Data.js";
 import { UI_STRINGS, fmtStr } from "./data/uiStrings.js";
+import { PREV_UNIT, UNIT_TITLES, UNIT_REVIEW } from "./data/handbookReview.js";
 import { LEVEL_TEACHER, SCREEN_TEACHER, TEACHER_INTRO } from "./data/teachers.js";
 import { REGION_MAP_IMG, REGION_PLACES, REGION_TRAIL, LEVELS, LEVEL_OF_PLACE } from "./data/levels.js";
 import { speakVoice, stopVoice } from "./utils/voice.js";
@@ -2920,6 +2921,7 @@ function SpeakPractice({ target, speakText, onScore, label, compact = false, vi,
         said,
         score: r.score,
         bad: r.words.filter((w) => w.level === "bad" || w.level === "weak").map((w) => w.text.replace(/[^A-Za-z'’ -]/g, "")).filter(Boolean),
+        red: r.words.filter((w) => w.level === "bad").map((w) => w.text.replace(/[^A-Za-z'’ -]/g, "")).filter(Boolean),
       });
     onScore && onScore(r.score, said);
   };
@@ -3125,6 +3127,15 @@ function McqSpeak({ prompt, promptVi, options, answer, explanation, sentence, ti
     coach.log && coach.log({ type: "choice", q: prompt, picked: o, answer, ok: o === answer });
   };
   const right = picked === answer;
+  const { canUseDemoButton } = useDemoAccess();
+  const chooseRef = useRef(choose);
+  chooseRef.current = choose;
+  useEffect(() => {
+    if (!canUseDemoButton) return;
+    const f = () => chooseRef.current(answer);
+    DemoSkip.speakers.add(f);
+    return () => DemoSkip.speakers.delete(f);
+  }, [canUseDemoButton, answer]);
 
   return (
     <div className="space-y-3">
@@ -3179,6 +3190,64 @@ function McqSpeak({ prompt, promptVi, options, answer, explanation, sentence, ti
 const SPEAK_PASS = 0.5;
 const SPEAK_MAX_TRIES = 3;
 /* Thanh mức âm lượng khi đang nghe + mã chẩn đoán nhỏ (để giáo viên chụp gửi khi micro lỗi) */
+/* THẺ "TỔNG HỢP LỖI & KHẮC PHỤC NHANH" sau mỗi Level: tối đa 3 từ đỏ/cam, Nghe chậm 0.7x + Đọc lại (≥ 75% = Đã sửa!).
+   Không tốn năng lượng, không gọi thêm API. */
+const PRON_TIPS = [
+  { vi: "Đọc rõ âm cuối /t/ trong “visit”, “must”: chạm lưỡi sau răng trên rồi bật hơi nhẹ.", en: "Finish /t/ in “visit” and “must”: touch the tongue behind your top teeth and release a little air." },
+  { vi: "Âm /d/ trong “island”, “wonderful” rung cổ họng – đặt tay lên cổ để cảm nhận.", en: "/d/ in “island” and “wonderful” is voiced – feel your throat buzz." },
+  { vi: "Nối âm cho mượt: “must_ eat”, “sit_ in” – đọc liền như một từ.", en: "Link sounds smoothly: “must_eat”, “sit_in” – say them like one word." },
+];
+function QuickFixWord({ f }) {
+  const { L } = useLang();
+  const { canUseDemoButton } = useDemoAccess();
+  const mic = useSpeechRecorder();
+  const [score, setScore] = useState(null);
+  const fixed = score != null && score >= 0.75;
+  const grade = (said) => setScore(analyzeSpeech(f.word, said, null, [{ text: said, conf: 1 }]).score);
+  return (
+    <div className={`rounded-xl border p-2 text-left ${fixed ? "border-[#9ED3B0] bg-[#E8F6EC]" : f.red ? "border-[#F0B8B4] bg-[#FDF0EF]" : "border-[#F2D2A0] bg-[#FFF6E6]"}`}>
+      <div className="flex flex-wrap items-center gap-2">
+        <span className={`font-title text-lg font-extrabold ${fixed ? "text-[#2E8A57]" : f.red ? "text-[#C0392B]" : "text-[#C27A12]"}`}>{f.word}</span>
+        {fixed && <span className="rounded-full bg-[#2E8A57] px-2 text-xs font-black text-white">✓ {L("Đã sửa!", "Fixed!")}</span>}
+        {score != null && !fixed && <span className="text-xs font-black text-[#8A6D52]">{Math.round(score * 100)}%</span>}
+        <span className="ml-auto flex flex-wrap gap-1.5">
+          <Btn small tone="blue" onClick={() => speak(f.word, { rate: 0.7 })}>🐢 {L("Nghe chậm (0.7x)", "Slow (0.7x)")}</Btn>
+          <Btn small tone={mic.listening ? "pink" : "cream"} onClick={() => (mic.listening ? mic.stop() : mic.start({ continuous: false, onDone: ({ text }) => grade(text) }))}>
+            🎤 {mic.listening ? L("Đang nghe…", "Listening…") : L("Đọc lại", "Say it again")}
+          </Btn>
+          {canUseDemoButton && !fixed && <Btn small tone="gold" onClick={() => grade(f.word)}>✨</Btn>}
+        </span>
+      </div>
+      {f.ctx && <div className="mt-1 text-xs font-bold text-[#6B5442]">“{f.ctx}”</div>}
+    </div>
+  );
+}
+function QuickFix({ level, fixes }) {
+  const { L } = useLang();
+  const teacher = LEVEL_TEACHER[level] || "susu";
+  if (!fixes.length) {
+    const tip = PRON_TIPS[(level || 1) % PRON_TIPS.length];
+    return (
+      <div className="mt-3 text-left">
+        <TeacherSay small teacher={teacher}>
+          {L("Tuyệt vời! Level này bạn không đọc sai từ nào.", "Brilliant! You didn't mispronounce any word in this level.")} <span className="font-bold text-[#8A6D52]">{L(`Mẹo: ${tip.vi}`, `Tip: ${tip.en}`)}</span>
+        </TeacherSay>
+      </div>
+    );
+  }
+  return (
+    <div className="mt-3 rounded-2xl border border-[#E3D2BC] bg-[#FFFDF7] p-3 text-left">
+      <div className="text-xs font-black uppercase tracking-wide text-[#8A6D52]">{L("Tổng hợp lỗi & Khắc phục nhanh", "Mistakes & Quick fix")}</div>
+      <div className="mb-2 text-xs font-bold text-[#8A6D52]">{L("Nghe chậm rồi đọc lại khoảng 30 giây. Đạt 75% là sửa xong. Không tốn năng lượng.", "Listen slowly, then say it again (about 30 seconds). 75% fixes it. Uses no energy.")}</div>
+      <div className="space-y-2">
+        {fixes.map((f) => (
+          <QuickFixWord key={f.word} f={f} />
+        ))}
+      </div>
+    </div>
+  );
+}
+
 function MicDiag({ mic }) {
   if (!mic.diag) return null;
   return (
@@ -3587,7 +3656,72 @@ function Round5({ onFinish }) {
 const HANDBOOK_TABS = ["vocab", "pron", "grammar", "phrases", "info"];
 const HANDBOOK_DEFAULT = { 1: "pron", 2: "vocab", 3: "grammar", 4: "phrases", 5: "grammar", 6: "info" };
 
-function Handbook({ onClose, initial = "vocab" }) {
+/* Ôn tập Unit trước (Unit 5 → Unit 4) – do Ms Bobo dẫn */
+function ReviewUnit({ unit }) {
+  const { L } = useLang();
+  const d = UNIT_REVIEW[unit];
+  if (!d) return <div className="font-bold text-[#8A6D52]">{L("Chưa có nội dung ôn tập.", "No review yet.")}</div>;
+  return (
+    <div className="space-y-4">
+      <div>
+        <div className="mb-1 font-title text-lg font-extrabold">{L("Từ vựng nơi chốn & tính từ", "Places & adjectives")}</div>
+        <div className="grid gap-2 md:grid-cols-2">
+          {d.vocab.map((v) => (
+            <div key={v.word} className="flex items-start gap-2 rounded-2xl border border-[#E5D3BC] bg-white p-2.5">
+              <div className="flex-1">
+                <div className="font-title text-lg font-extrabold leading-tight">{v.word}</div>
+                {L(<div className="text-sm font-black text-[#E86A92]">{v.vi}</div>, null)}
+                <div className="text-sm font-bold text-[#5B4A3B]">{v.ex}</div>
+              </div>
+              <Btn small tone="blue" onClick={() => speak(v.ex)}>🔊</Btn>
+            </div>
+          ))}
+        </div>
+      </div>
+      {d.grammar.map((g) => (
+        <div key={g.ex} className="rounded-2xl border border-[#E5D3BC] bg-white p-3">
+          <div className="font-title text-lg font-extrabold">{L(g.title.vi, g.title.en)}</div>
+          <ul className="mt-1 list-disc space-y-0.5 pl-5 text-sm font-bold">
+            {g.rules.map((r) => (
+              <li key={r.en}>{L(r.vi, r.en)}</li>
+            ))}
+          </ul>
+          <div className="mt-2 flex items-center gap-2 rounded-xl bg-[#FFF8EA] px-2 py-1.5 text-sm font-bold">
+            <span className="flex-1">“{g.ex}”</span>
+            <Btn small tone="blue" onClick={() => speak(g.ex)}>🔊</Btn>
+          </div>
+        </div>
+      ))}
+    </div>
+  );
+}
+
+function Handbook(props) {
+  const unitId = props.unitId || 5;
+  const prev = PREV_UNIT[unitId];
+  const [part, setPart] = useState("current");
+  const { L } = useLang();
+  const tt = (n) => L(UNIT_TITLES[n]?.vi || "", UNIT_TITLES[n]?.en || "");
+  return (
+    <HandbookCurrent
+      {...props}
+      header={
+        <div className="mb-3 flex flex-wrap gap-2 border-b border-[#EFE3D3] pb-3">
+          {prev && (
+            <Btn small tone={part === "review" ? "selected" : "cream"} onClick={() => setPart("review")}>
+              {L(`Ôn tập Unit ${prev}`, `Review Unit ${prev}`)} · {tt(prev)}
+            </Btn>
+          )}
+          <Btn small tone={part === "current" ? "selected" : "cream"} onClick={() => setPart("current")}>
+            Unit {unitId} · {tt(unitId)}
+          </Btn>
+        </div>
+      }
+      reviewing={part === "review" ? prev : null}
+    />
+  );
+}
+function HandbookCurrent({ onClose, initial = "vocab", header, reviewing }) {
   const [tab, setTab] = useState(initial);
   const [q, setQ] = useState("");
   const { t: tr, vi } = useLang();
@@ -3601,6 +3735,8 @@ function Handbook({ onClose, initial = "vocab" }) {
           {tr("hb_coach")}
         </TeacherSay>
       </div>
+      {header}
+      {reviewing ? <ReviewUnit unit={reviewing} /> : <>
       <div className="mb-3 flex flex-wrap gap-2">
         {HANDBOOK_TABS.map((id) => (
           <Btn key={id} small tone={tab === id ? "selected" : "cream"} onClick={() => setTab(id)}>
@@ -3780,6 +3916,7 @@ function Handbook({ onClose, initial = "vocab" }) {
           </div>
         </div>
       )}
+      </>}
     </Modal>
   );
 }
@@ -5868,7 +6005,7 @@ function PlaceMarkerIcon({ pl, st }) {
   );
   if (src && ok)
     return (
-      <span className={`relative mx-auto block h-[clamp(40px,5.6vw,64px)] w-[clamp(40px,5.6vw,64px)] ${st === "todo" ? "wh-pulse" : ""}`}>
+      <span className="relative mx-auto block h-[clamp(40px,5.6vw,64px)] w-[clamp(40px,5.6vw,64px)]">
         <img
           src={src}
           alt=""
@@ -7087,15 +7224,20 @@ export default function App() {
   const lessonRef = useRef(null);
   const demoSkipQuestion = () => {
     if (!canUseDemoButton) return;
-    DemoSkip.speakers.forEach((f) => f());
-    setTimeout(() => {
+    const run = (k) => {
+      [...DemoSkip.speakers].forEach((f) => f());
+      if (k < 2) setTimeout(() => run(k + 1), 250); // chọn đáp án → ô luyện nói hiện ra → giả lập nói chuẩn
+      else setTimeout(clickNext, 300);
+    };
+    const clickNext = () => {
       const root = lessonRef.current;
       if (!root) return;
       const re = /^(Tiếp tục|Next|Tiếp|Kiểm tra|Check|Hoàn thành|Finish|Xong|Done|Nộp|Submit)/i;
       const btns = [...root.querySelectorAll("button")].filter((b) => !b.disabled && b.offsetParent !== null && re.test(b.innerText.replace(/[▶⏭✓]/g, "").trim()));
       if (btns.length) btns[btns.length - 1].click();
       else sfx("tap");
-    }, 350);
+    };
+    run(0);
   };
   const demoSkipLevel = () => {
     if (!canUseDemoButton || !active) return;
@@ -7181,7 +7323,16 @@ export default function App() {
       });
     }
     const nowUnlocked = n < 6 && Math.max(prevBest, st) >= UNIT5_META.passStars && !wasUnlocked;
-    setResult({ n, stars: st, best: rec.stars, score: rec.score, nowUnlocked, uploadMsg, earned, correct });
+    // Khắc phục nhanh: tối đa 3 từ đọc sai trong Level (đỏ trước, rồi cam), kèm câu ngữ cảnh
+    const fixes = [];
+    const sp = log.filter((e) => e.type === "speech");
+    for (const pass of ["red", "bad"])
+      for (const e of sp)
+        for (const wd of e[pass] || []) {
+          const k = wd.toLowerCase();
+          if (fixes.length < 3 && k.length > 1 && !fixes.some((f) => f.word.toLowerCase() === k)) fixes.push({ word: wd, ctx: e.target, red: pass === "red" });
+        }
+    setResult({ n, stars: st, best: rec.stars, score: rec.score, nowUnlocked, uploadMsg, earned, correct, fixes });
     setActive(null);
     sfx(st >= 2 ? "win" : "star");
     if (nowUnlocked) setTimeout(() => sfx("unlock"), 700);
@@ -7665,6 +7816,7 @@ export default function App() {
               </div>
             )}
             {result.uploadMsg && <div className="mt-2 text-sm font-bold text-[#8A6D52]">{result.uploadMsg}</div>}
+            <QuickFix level={result.n} fixes={result.fixes || []} />
             <div className="mt-4 flex flex-wrap justify-center gap-2">
               <Btn
                 tone="wood"

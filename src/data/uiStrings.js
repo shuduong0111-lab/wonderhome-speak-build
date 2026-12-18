@@ -45,7 +45,7 @@ export const UI_STRINGS = {
   unlockedN: { vi: "Đã mở {n}/6 vật phẩm", en: "{n}/6 items unlocked" },
   arrange: { vi: "🪄 Sắp xếp phòng", en: "🪄 Arrange room" },
   passHint: { vi: "⭐ Đạt từ {n} sao trở lên để mở khóa vật phẩm tiếp theo.", en: "⭐ Get {n} stars or more to unlock the next item." },
-  itemNo: { vi: "Vật phẩm số {n}", en: "Item {n}" },
+  itemNo: { vi: "Level {n}", en: "Level {n}" },
   lockedItem: { vi: "🔒 Vật phẩm số {n} đang khóa. Hãy đạt ít nhất {p} sao ở vật phẩm số {m} nhé!", en: "🔒 Item {n} is locked. Get at least {p} stars on item {m} first!" },
 
   /* --- Thẻ luật chơi --- */
@@ -57,7 +57,7 @@ export const UI_STRINGS = {
   home: { vi: "← Quay lại", en: "← Back" },
 
   /* --- Kết quả --- */
-  roundDone: { vi: "Vật phẩm số {n} hoàn thành!", en: "Item {n} complete!" },
+  roundDone: { vi: "Level {n} hoàn thành!", en: "Level {n} complete!" },
   scorePct: { vi: "Điểm: {n}%", en: "Score: {n}%" },
   res3: { vi: "Hoàn hảo! Bạn là nhà thám hiểm xuất sắc! 🎉", en: "Perfect! You are a super explorer! 🎉" },
   res2: { vi: "Rất tốt! Bạn đã vượt qua thử thách.", en: "Great job! You passed the challenge." },
@@ -65,7 +65,7 @@ export const UI_STRINGS = {
   nowUnlocked: { vi: "🔓 Đã mở khóa vật phẩm số {n}: {name}!", en: "🔓 Item {n} unlocked: {name}!" },
   earned: { vi: "+{n} 🪙 xu", en: "+{n} 🪙 coins" },
   playAgain: { vi: "↻ Chơi lại", en: "↻ Play again" },
-  nextItem: { vi: "Vật phẩm số {n} ➜", en: "Item {n} ➜" },
+  nextItem: { vi: "Level {n} ➜", en: "Level {n} ➜" },
   backRoom: { vi: "Về phòng", en: "Back to room" },
   coinBreak: { vi: "{c} câu đúng × 5 + 20 hoàn thành vòng{b}", en: "{c} correct × 5 + 20 round bonus{b}" },
   bossBonus: { vi: " + 30 Boss", en: " + 30 Boss" },

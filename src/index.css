@@ -28,3 +28,12 @@ body {
 
 /* chừa góc dưới phải cho nhãn Powered by Netlify */
 body { padding-bottom: 56px; }
+
+/* Đa nền tảng: iOS/iPadOS Safari, macOS Safari & Chrome, Windows Chrome & Edge */
+html, body { overflow-x: clip; }
+#root { min-height: 100dvh; padding-top: env(safe-area-inset-top); padding-bottom: env(safe-area-inset-bottom); }
+body { padding-bottom: calc(56px + env(safe-area-inset-bottom)); }
+input, select, textarea { font-size: 16px; } /* iOS không tự phóng to khi nhập */
+button, [role="button"], a { touch-action: manipulation; }
+.wh-hscroll { -webkit-overflow-scrolling: touch; overscroll-behavior-x: contain; }
+.touch-none img, [draggable="false"] { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }

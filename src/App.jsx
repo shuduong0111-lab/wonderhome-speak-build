@@ -33,6 +33,7 @@ import {
 import { UI_STRINGS, fmtStr } from "./data/uiStrings.js";
 import { LEVEL_TEACHER, SCREEN_TEACHER, TEACHER_INTRO } from "./data/teachers.js";
 import { REGION_MAP_IMG, REGION_PLACES, REGION_TRAIL, LEVELS, LEVEL_OF_PLACE } from "./data/levels.js";
+import { speakVoice, stopVoice } from "./utils/voice.js";
 import { ROOM_DEFS, ROOM_ITEMS, ROOM_FILTERS, STARTER_LAYOUT, GARDEN_LIGHTS } from "./data/rooms.js";
 
 /* ---------------------------------------------------------------------------
@@ -91,6 +92,9 @@ function useLang() {
 const CoachCtx = createContext({ teacher: null, skill: null, log: null });
 const SPEECH_SUPPORTED = typeof window !== "undefined" && !!(window.SpeechRecognition || window.webkitSpeechRecognition);
 const MIC_ERR_EN = {
+  "Trên iPhone/iPad hãy mở bằng Safari, và kiểm tra đã bật Đọc chính tả (Dictation) trong Cài đặt > Bàn phím nếu máy không nghe. Bạn vẫn được ghi âm để bấm Nghe lại.": "On iPhone/iPad please open in Safari, and turn on Dictation in Settings > Keyboard if it can't hear you. You are still recorded, so Play my voice works.",
+  "Trình duyệt chặn nhận dạng giọng nói. Trên Windows/Mac hãy mở bằng Chrome hoặc Edge và cho phép Micro. Bạn vẫn được ghi âm để bấm Nghe lại.": "The browser blocked speech recognition. On Windows/Mac open in Chrome or Edge and allow the Microphone. You are still recorded, so Play my voice works.",
+  "Trình duyệt này chưa hỗ trợ nhận dạng giọng nói. Trên Windows/Mac hãy mở bằng Chrome hoặc Edge. Bạn vẫn được ghi âm – bấm micro lần nữa để dừng.": "This browser can't recognise speech. On Windows/Mac open in Chrome or Edge. You are still recorded – tap the mic again to stop.",
   "Trình duyệt chưa được phép dùng micro. Hãy bấm biểu tượng ổ khóa trên thanh địa chỉ và cho phép Micro.": "The browser may not use the microphone yet. Tap the lock icon in the address bar and allow the Microphone.",
   "Không mở được micro trên thiết bị này.": "Couldn't open the microphone on this device.",
   "Trình duyệt chặn nhận dạng giọng nói. Hãy dùng Chrome hoặc Edge và cho phép Micro.": "The browser blocked speech recognition. Use Chrome or Edge and allow the Microphone.",
@@ -495,24 +499,12 @@ if (typeof window !== "undefined" && window.speechSynthesis) {
   window.speechSynthesis.getVoices();
   window.speechSynthesis.onvoiceschanged = () => window.speechSynthesis.getVoices();
 }
-function speak(text, { rate = 0.85, pitch = 1, onend } = {}) {
-  const ss = window.speechSynthesis;
-  if (!ss || !text) {
-    onend && onend();
-    return;
-  }
-  ss.cancel();
-  const u = new SpeechSynthesisUtterance(text);
-  u.lang = "en-US";
-  u.rate = rate;
-  u.pitch = pitch;
-  const v = pickVoice();
-  if (v) u.voice = v;
-  u.onend = () => onend && onend();
-  u.onerror = () => onend && onend();
-  ss.speak(u);
+/* Mọi nút nghe mẫu dùng chung module src/utils/voice.js (MP3 studio → giọng en-US tự nhiên).
+   rate < 0.75 được hiểu là "Nghe chậm 0.7x". */
+function speak(text, { rate = 0.92, onend } = {}) {
+  speakVoice(text, { slow: rate < 0.75, onend });
 }
-const stopSpeak = () => window.speechSynthesis && window.speechSynthesis.cancel();
+const stopSpeak = () => stopVoice();
 
 /* ---------------------------------------------------------------------------
    4. CHẤM PHÁT ÂM: chuẩn hóa từ + so khớp LCS có độ mờ (fuzzy)
@@ -761,6 +753,7 @@ const SR = typeof window !== "undefined" ? window.SpeechRecognition || window.we
 /* Điện thoại (Android/iPhone): micro chỉ phục vụ 1 nơi một lúc. Nếu vừa ghi âm (MediaRecorder) vừa nhận dạng
    (SpeechRecognition) thì bộ nhận dạng thường không nghe được gì → trên điện thoại chỉ bật nhận dạng. */
 const IS_ANDROID = typeof navigator !== "undefined" && /Android/i.test(navigator.userAgent || "");
+const IS_IOS = typeof navigator !== "undefined" && (/iPad|iPhone|iPod/.test(navigator.userAgent || "") || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1));
 /* Trình duyệt có SpeechRecognition nhưng không có dịch vụ nhận dạng của Google → luôn trả về rỗng */
 const NO_SR_SERVICE = typeof navigator !== "undefined" && /coc_coc|CocCoc|Electron|Claude\/|Zalo|FBAN|FBAV|Instagram|Line\//i.test(navigator.userAgent || "");
 const MIC_ERR = {
@@ -768,6 +761,7 @@ const MIC_ERR = {
   network: "Mất kết nối tới dịch vụ nhận dạng giọng nói. Hãy kiểm tra Internet và dùng Chrome hoặc Edge.",
   capture: "Không tìm thấy micro. Hãy cắm/bật micro rồi thử lại.",
   silent: "Micro không thu được tiếng nào. Có thể Chrome đang chọn sai micro: bấm biểu tượng micro/ổ khóa trên thanh địa chỉ → chọn đúng micro của máy, hoặc vào chrome://settings/content/microphone.",
+  ios: "Trên iPhone/iPad hãy mở bằng Safari, và kiểm tra đã bật Đọc chính tả (Dictation) trong Cài đặt > Bàn phím nếu máy không nghe. Bạn vẫn được ghi âm để bấm Nghe lại.",
   nospeech: "Chưa nghe thấy giọng bạn. Hãy bấm micro, chờ 1 giây rồi đọc to, rõ và gần micro hơn nhé.",
 };
 function useSpeechRecorder() {
@@ -858,7 +852,7 @@ function useSpeechRecorder() {
       const st = s.current;
       if (st.active) return;
       stopSpeak();
-      Object.assign(st, { active: true, keep: true, wantContinuous: continuous, final: "", interim: "", segs: [], chunks: [], onDone, onText, rec: null, media: null, stream: null, ac: null, diag: [], peak: 0, srEnded: false, onSrEnd: null, heard: false });
+      Object.assign(st, { paused: false, active: true, keep: true, wantContinuous: continuous, final: "", interim: "", segs: [], chunks: [], onDone, onText, rec: null, media: null, stream: null, ac: null, diag: [], peak: 0, srEnded: false, onSrEnd: null, heard: false });
       setLive("");
       setError("");
       setErrCode("");
@@ -895,7 +889,7 @@ function useSpeechRecorder() {
       // b) Ghi âm bằng MediaRecorder trên chính stream đó (độc lập với nhận dạng)
       if (st.stream && window.MediaRecorder) {
         try {
-          const mime = ["audio/webm;codecs=opus", "audio/webm", "audio/mp4"].find((t) => MediaRecorder.isTypeSupported && MediaRecorder.isTypeSupported(t));
+          const mime = ["audio/webm;codecs=opus", "audio/webm", "audio/mp4;codecs=mp4a.40.2", "audio/mp4"].find((t) => MediaRecorder.isTypeSupported && MediaRecorder.isTypeSupported(t));
           const m = new MediaRecorder(st.stream, mime ? { mimeType: mime } : undefined);
           m.ondataavailable = (e) => e.data && e.data.size && st.chunks.push(e.data);
           m.onerror = (e) => fail(`recorder-${(e && e.error && e.error.name) || "error"}`);
@@ -975,7 +969,7 @@ function useSpeechRecorder() {
           note(`err:${code}`);
           if (code === "not-allowed" || code === "service-not-allowed") {
             st.keep = false;
-            fail(code, "Trình duyệt chặn nhận dạng giọng nói. Hãy dùng Chrome hoặc Edge và cho phép Micro.");
+            fail(code, IS_IOS ? MIC_ERR.ios : "Trình duyệt chặn nhận dạng giọng nói. Trên Windows/Mac hãy mở bằng Chrome hoặc Edge và cho phép Micro. Bạn vẫn được ghi âm để bấm Nghe lại.");
           } else if (code === "network") {
             st.keep = false;
             fail(code, MIC_ERR.network);
@@ -992,7 +986,7 @@ function useSpeechRecorder() {
             return;
           }
           // Chrome hay tự ngắt sớm: nếu vẫn đang nghe thì bật lại
-          if (st.active && st.keep) {
+          if (st.active && st.keep && !st.paused) {
             try {
               st.srEnded = false;
               rec.start();
@@ -1001,6 +995,7 @@ function useSpeechRecorder() {
               /* bỏ qua */
             }
           }
+          if (st.paused) return; // đang Tạm dừng nghe: giữ nguyên, chờ Tiếp tục
           if (st.active && !st.media) finish();
         };
         st.rec = rec;
@@ -1011,7 +1006,7 @@ function useSpeechRecorder() {
           fail(`start-${(e && e.name) || "error"}`);
         }
       }
-      if (!SR) fail("no-sr", "Trình duyệt này chưa hỗ trợ nhận dạng giọng nói (hãy dùng Chrome / Edge). Bạn vẫn được ghi âm – bấm micro lần nữa để dừng.");
+      if (!SR) fail("no-sr", IS_IOS ? MIC_ERR.ios : "Trình duyệt này chưa hỗ trợ nhận dạng giọng nói. Trên Windows/Mac hãy mở bằng Chrome hoặc Edge. Bạn vẫn được ghi âm – bấm micro lần nữa để dừng.");
       if (!st.rec && !st.media) {
         finish();
         return;
@@ -1049,7 +1044,60 @@ function useSpeechRecorder() {
     []
   );
 
-  return { listening, live, audioUrl, error, errCode, diag, info, level, start, stop: finish, setAudioUrl };
+  /* Tạm dừng nghe / Tiếp tục nghe (Level 6): cộng dồn chữ đã nói, không tự nộp bài */
+  const [paused, setPaused] = useState(false);
+  const pause = useCallback(() => {
+    const st = s.current;
+    if (!st.active || st.paused) return;
+    st.paused = true;
+    st.keep = false;
+    if (st.interim && st.interim.trim()) {
+      st.final = `${st.final} ${st.interim}`.trim();
+      st.segs.push({ text: st.interim, conf: null });
+      st.interim = "";
+    }
+    clearTimeout(st.silenceT);
+    clearTimeout(st.capT);
+    try {
+      st.rec && st.rec.stop();
+    } catch {
+      /* bỏ qua */
+    }
+    const m = st.media;
+    try {
+      if (m && m.state === "recording" && typeof m.pause === "function") m.pause();
+    } catch {
+      /* Safari cũ: không pause được → vẫn ghi tiếp (khoảng lặng), không mất dữ liệu */
+    }
+    setPaused(true);
+  }, []);
+  const resume = useCallback(() => {
+    const st = s.current;
+    if (!st.active || !st.paused) return;
+    st.paused = false;
+    st.keep = true;
+    const m = st.media;
+    try {
+      if (m && m.state === "paused") m.resume();
+    } catch {
+      /* bỏ qua */
+    }
+    if (st.rec) {
+      try {
+        st.srEnded = false;
+        st.rec.start();
+      } catch {
+        /* đã chạy */
+      }
+    }
+    st.capT = setTimeout(() => st.active && finish(), 60000);
+    setPaused(false);
+  }, [finish]);
+  useEffect(() => {
+    if (!listening) setPaused(false);
+  }, [listening]);
+
+  return { listening, live, audioUrl, error, errCode, diag, info, level, start, stop: finish, setAudioUrl, paused, pause, resume };
 }
 
 /* Phát lại bản ghi: báo lỗi phát rõ ràng thay vì im lặng */
@@ -1238,7 +1286,7 @@ function Marked({ text, color = "#E86A92" }) {
 function Modal({ children, onClose, wide, title }) {
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-[#4A3525]/45 p-3" onClick={onClose}>
-      <div onClick={(e) => e.stopPropagation()} className={`wh-pop max-h-[92vh] w-full overflow-auto ${wide ? "max-w-6xl" : "max-w-xl"}`}>
+      <div onClick={(e) => e.stopPropagation()} className={`wh-pop max-h-[90dvh] w-full max-w-[calc(100vw-24px)] overflow-y-auto ${wide ? "sm:max-w-6xl" : "sm:max-w-xl"}`}>
         <Panel className="p-5">
           {title && (
             <div className="mb-3 flex items-center justify-between gap-3">
@@ -3904,11 +3952,14 @@ function Round6({ onFinish }) {
       onDone: (r) => finishTalk(r),
     });
     timer.current = setInterval(() => {
+      if (pausedRef.current) return; // đang tạm dừng: không tính giờ
       secsRef.current += 1;
       setSecs(secsRef.current);
       if (secsRef.current >= round6.maxSeconds) mic.stop();
     }, 1000);
   };
+  const pausedRef = useRef(false);
+  pausedRef.current = mic.paused;
   useEffect(() => {
     Ambient.setScene("sea");
     return () => {
@@ -3982,6 +4033,16 @@ function Round6({ onFinish }) {
               className="wh-pulse min-h-[56px] rounded-full border border-[#D9C4A8] bg-[#E86A92] px-6 text-lg font-black text-white disabled:opacity-60"
             >
               {secs < round6.minSeconds ? <>⏺ <T en={`Recording… ${round6.minSeconds - secs}s more`} vi={`nói thêm ${round6.minSeconds - secs}s`} /></> : <>⏹ <T en="Stop & submit" vi="Dừng & nộp bài" /></>}
+            </button>
+          )}
+          {phase === "talking" && (
+            <button
+              type="button"
+              onClick={() => (mic.paused ? mic.resume() : mic.pause())}
+              className={`min-h-[56px] rounded-full border px-5 text-base font-black ${mic.paused ? "border-[#2E8A57] bg-[#DDF2E3] text-[#24553A]" : "border-[#D9C4A8] bg-[#FFFDF7] text-[#4A3525]"}`}
+              style={{ touchAction: "manipulation" }}
+            >
+              {mic.paused ? <>▶ <T en="Resume listening" vi="Tiếp tục nghe" /></> : <>⏸ <T en="Pause listening" vi="Tạm dừng nghe" /></>}
             </button>
           )}
           <Btn tone="blue" onClick={() => speak(round6.sampleTalk, { rate: 0.85 })}>

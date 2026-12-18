@@ -833,7 +833,7 @@ function useSpeechRecorder() {
       note("blob");
     }
     setAudioUrl(url);
-    setInfo(`label: ${st.label || "?"} · peak: ${(st.peak || 0).toFixed(3)} · ctx: ${ctxState} · size: ${blob ? blob.size : 0}`);
+    setInfo(`label: ${st.label || "?"} · peak: ${(st.peak || 0).toFixed(3)} · ctx: ${ctxState} · size: ${blob ? blob.size : 0} · srErr: ${st.srErr || "none"} · mediaErr: ${st.mediaErr || (st.media ? "none" : "no-recorder")}`);
     setListening(false);
     setLevel(0);
     Ambient.setDuck(false);
@@ -853,7 +853,7 @@ function useSpeechRecorder() {
       const st = s.current;
       if (st.active) return;
       stopSpeak();
-      Object.assign(st, { paused: false, active: true, keep: true, wantContinuous: continuous, final: "", interim: "", segs: [], chunks: [], onDone, onText, rec: null, media: null, stream: null, ac: null, diag: [], peak: 0, srEnded: false, onSrEnd: null, heard: false });
+      Object.assign(st, { paused: false, active: true, keep: true, wantContinuous: continuous, final: "", interim: "", segs: [], chunks: [], onDone, onText, rec: null, media: null, stream: null, ac: null, diag: [], peak: 0, srErr: "", mediaErr: "", srEnded: false, onSrEnd: null, heard: false });
       setLive("");
       setError("");
       setErrCode("");
@@ -883,6 +883,7 @@ function useSpeechRecorder() {
         }
       } catch (e) {
         const name = (e && e.name) || "Error";
+        st.mediaErr = `${name}${e && e.message ? ":" + e.message : ""}`;
         fail(name, name === "NotAllowedError" || name === "SecurityError" ? "Trình duyệt chưa được phép dùng micro. Hãy bấm biểu tượng ổ khóa trên thanh địa chỉ và cho phép Micro." : name === "NotFoundError" ? MIC_ERR.capture : "Không mở được micro trên thiết bị này.");
         console.error("[WonderHome mic] getUserMedia:", e && e.message);
       }
@@ -893,7 +894,10 @@ function useSpeechRecorder() {
           const mime = ["audio/webm;codecs=opus", "audio/webm", "audio/mp4;codecs=mp4a.40.2", "audio/mp4"].find((t) => MediaRecorder.isTypeSupported && MediaRecorder.isTypeSupported(t));
           const m = new MediaRecorder(st.stream, mime ? { mimeType: mime } : undefined);
           m.ondataavailable = (e) => e.data && e.data.size && st.chunks.push(e.data);
-          m.onerror = (e) => fail(`recorder-${(e && e.error && e.error.name) || "error"}`);
+          m.onerror = (e) => {
+            st.mediaErr = `recorder:${(e && e.error && e.error.name) || "error"}`;
+            fail(`recorder-${(e && e.error && e.error.name) || "error"}`);
+          };
           m.start(250);
           st.media = m;
           note("rec");
@@ -968,6 +972,7 @@ function useSpeechRecorder() {
         rec.onerror = (e) => {
           const code = (e && e.error) || "error";
           note(`err:${code}`);
+          st.srErr = code;
           if (code === "not-allowed" || code === "service-not-allowed") {
             st.keep = false;
             fail(code, IS_IOS ? MIC_ERR.ios : "Trình duyệt chặn nhận dạng giọng nói. Trên Windows/Mac hãy mở bằng Chrome hoặc Edge và cho phép Micro. Bạn vẫn được ghi âm để bấm Nghe lại.");
@@ -2397,6 +2402,44 @@ function SceneStage({ image, fallback, zoom, label, labelVi, bubble, children, o
   );
 }
 
+/* Địa điểm chưa có ảnh cảnh riêng: tạm phóng to đúng vùng đó trên Bản đồ khu vực Unit 5 */
+{
+  const m = STAGE_ROUTE.find((x) => x.id === "mountain");
+  if (m) Object.assign(m, { scene: "region", rp: "fansipan", interior: null });
+}
+[
+  { id: "bridge", name: "Wooden Bridge", vi: "Cây cầu gỗ", rp: "bridge", zone: "forest" },
+  { id: "trail", name: "Forest Trail", vi: "Đường mòn", rp: "trail", zone: "forest" },
+  { id: "campsite", name: "Campsite", vi: "Khu cắm trại", rp: "campsite", zone: "forest" },
+  { id: "cave", name: "Cave", vi: "Hang động", rp: "cave", zone: "forest" },
+].forEach((st) => {
+  if (!STAGE_ROUTE.some((x) => x.id === st.id)) STAGE_ROUTE.push({ ...st, scene: "region", interior: null, greet: "" });
+});
+const STAGE_IDX = (id) => STAGE_ROUTE.findIndex((st) => st.id === id);
+/* Mỗi Level đi đúng các địa điểm của Level đó trên Bản đồ khu vực */
+const LEVEL_STAGES = { 1: ["station", "square"], 2: ["cathedral", "gallery"], 3: ["bridge", "trail"], 4: ["campsite"], 5: ["mountain", "waterfall", "desert", "cave"], 6: ["bay"] };
+/* Level 5: đổi cảnh theo đúng kỳ quan câu hỏi đang nhắc tới */
+const STAGE_KEYWORDS = [
+  ["mountain", /fansipan|phan xi|highest mountain/i],
+  ["waterfall", /ban gioc|bản giốc|waterfall|thác/i],
+  ["desert", /mui ne|mũi né|sand dune|đồi cát|desert/i],
+  ["cave", /\bcaves?\b|phong nha|son doong|hang động/i],
+  ["bay", /ha long|hạ long|\bbay\b/i],
+];
+function stopsForLevel(level, steps) {
+  const ids = LEVEL_STAGES[level];
+  if (!ids) return null;
+  const per = Math.max(1, Math.ceil(steps.length / ids.length));
+  return steps.map((st, k) => {
+    if (level === 5) {
+      const txt = JSON.stringify(st);
+      const hit = STAGE_KEYWORDS.find(([id, re]) => ids.includes(id) && re.test(txt));
+      if (hit) return STAGE_IDX(hit[0]);
+    }
+    return STAGE_IDX(ids[Math.min(ids.length - 1, Math.floor(k / per))]);
+  });
+}
+
 /** Mỗi lượt 15 câu đi qua 5 địa điểm: 2 trạm phố Unit 4 + 3 kỳ quan Unit 5 (bốc ngẫu nhiên, giữ thứ tự đường đi), 3 câu / địa điểm */
 const PER_PLACE = 3;
 /* Địa điểm học sinh vừa bấm trên Bản đồ khu vực → làm địa điểm đầu tiên của lượt chơi */
@@ -2434,7 +2477,7 @@ function coachTip(step, skill, tr) {
   return tr(`coach_${skill}`);
 }
 
-function AdventureSequence({ steps: rawSteps, onFinish, teacher: levelTeacher }) {
+function AdventureSequence({ steps: rawSteps, onFinish, teacher: levelTeacher, level }) {
   const avatar = useContext(AvatarCtx);
   const [plan] = useState(() => {
     const N = ROUND_QUESTION_COUNT;
@@ -2449,7 +2492,7 @@ function AdventureSequence({ steps: rawSteps, onFinish, teacher: levelTeacher })
   });
   const steps = plan.map((p) => (p.src != null ? rawSteps[p.src] : reviewStep(p.rv)));
   const [places] = useState(() => pickPlaces(ROUND_QUESTION_COUNT));
-  const stopOf = useMemo(() => routeOf(steps.length, places), [steps.length, places]);
+  const stopOf = useMemo(() => stopsForLevel(level, steps) || routeOf(steps.length, places), [steps.length, places, level]); // eslint-disable-line react-hooks/exhaustive-deps
   const [i, setI] = useState(0);
   const { t: tr, L, vi: showViSub } = useLang();
   const logRef = useRef([]);
@@ -2468,12 +2511,17 @@ function AdventureSequence({ steps: rawSteps, onFinish, teacher: levelTeacher })
   const [results, setResults] = useState([]);
   // Vào thẳng câu hỏi: không còn bước đi bộ + "Come in"; xong 1 địa điểm thì tự chuyển cảnh sang địa điểm kế tiếp
   const [phase, setPhase] = useState("inside"); // inside | cleared
+  const [walkingNow, setWalkingNow] = useState(true);
+  useEffect(() => {
+    setWalkingNow(true);
+    const tm = setTimeout(() => setWalkingNow(false), 1400);
+    return () => clearTimeout(tm);
+  }, [i]);
   const stop = STAGE_ROUTE[stopOf[i]];
   const scene = STAGE_SCENES[stop.scene];
   useEffect(() => {
     Ambient.setScene(stop.zone);
-    const tm = setTimeout(() => speak(stop.greet, { rate: 0.85 }), 400);
-    return () => clearTimeout(tm);
+    stopSpeak(); // không tự đọc lời dẫn cảnh; chỉ đọc khi bấm Nghe mẫu
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [stop.id]);
   useEffect(() => () => Ambient.setScene("room"), []);
@@ -2509,28 +2557,31 @@ function AdventureSequence({ steps: rawSteps, onFinish, teacher: levelTeacher })
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [phase, i]);
 
-  const zoom = !stop.interior ? { s: 1.9, x: stop.x, y: stop.zoomY || 55 } : null;
-  const banner = stop.interior || scene.image;
+  const rp = stop.scene === "region" ? REGION_PLACES[stop.rp] : null;
+  const zoom = rp ? null : !stop.interior ? { s: 1.9, x: stop.x, y: stop.zoomY || 55 } : null;
+  const banner = rp ? REGION_MAP_IMG : stop.interior || scene?.image;
+  const walkX = 8 + Math.round((((i + (phase === "cleared" ? 1 : 0)) % PER_PLACE) / PER_PLACE) * 60 + ((i * 37) % 10));
   const pct = Math.round(((i + (phase === "cleared" ? 1 : 0)) / steps.length) * 100);
   return (
     <div>
       {/* dải ảnh nền mỏng: câu hỏi, micro và đáp án hiện trọn trong 1 màn hình */}
-      <div className="relative h-[clamp(80px,12vw,130px)] w-full overflow-hidden rounded-2xl border border-[#CDB59A] bg-[#F5E6D3]">
+      <div className="relative h-[125px] w-full overflow-hidden rounded-2xl border border-[#CDB59A] bg-[#F5E6D3] sm:h-[190px] md:h-[230px]">
         <img
           key={stop.id}
           src={banner}
           alt=""
           draggable={false}
-          className="wh-fade pointer-events-none absolute inset-0 h-full w-full object-cover"
-          style={zoom ? { transform: `scale(${zoom.s})`, transformOrigin: `${zoom.x}% ${zoom.y}%` } : { objectPosition: "50% 60%" }}
+          className={rp ? "wh-fade pointer-events-none absolute max-w-none" : "wh-fade pointer-events-none absolute inset-0 h-full w-full object-cover"}
+          style={rp ? { width: "260%", left: "50%", top: "58%", translate: `-${rp.x}% -${rp.y}%` } : zoom ? { transform: `scale(${zoom.s})`, transformOrigin: `${zoom.x}% ${zoom.y}%` } : { objectPosition: "50% 100%" }}
         />
         <div className="pointer-events-none absolute inset-0 bg-gradient-to-r from-black/25 via-transparent to-transparent" />
         <div className="absolute left-2 top-2 rounded-full bg-[#FFFDF7]/95 px-2.5 py-0.5 text-xs font-bold shadow-sm md:text-sm">
           {stop.name}
           {showViSub && <span className="text-[#8A6D52]"> · {stop.vi}</span>}
         </div>
-        <div className="absolute bottom-1 right-2 h-[92%]">
-          <AvatarFigure a={avatar} className="h-full w-auto drop-shadow-[0_3px_0_rgba(0,0,0,.2)]" />
+        {/* nhân vật đi bộ dọc mặt đường, bước tới mỗi khi sang câu mới */}
+        <div className="absolute bottom-1 h-[70%] transition-[left] duration-[1400ms] ease-in-out" style={{ left: `${walkX}%` }}>
+          <AvatarFigure a={avatar} walking={walkingNow} className="h-full w-auto drop-shadow-[0_3px_0_rgba(0,0,0,.2)]" />
         </div>
       </div>
 
@@ -2908,7 +2959,10 @@ function SpeakPractice({ target, speakText, onScore, label, compact = false, vi,
 
   const grade = (said, demo = false, segs = null, blob = null) => {
     if (demo && !canUseDemoButton) return;
-    const r = { ...analyzeSpeech(tts, said, tip, demo ? [{ text: said, conf: 1 }] : segs, en), said, demo };
+    const heardNothing = !demo && !String(said || "").trim();
+    const r = heardNothing
+      ? { score: 0, words: tts.split(/\s+/).map((text) => ({ text, level: null })), said: "", demo, nohear: true }
+      : { ...analyzeSpeech(tts, said, tip, demo ? [{ text: said, conf: 1 }] : segs, en), said, demo };
     // Hộp thời gian giọng nói: cất bản ghi thật (không lưu lượt Demo)
     if (capsule && !demo && blob && r.score > 0 && capCtx) capCtx.save({ label: capsule, score: r.score, blob });
     setResult(r);
@@ -2926,6 +2980,9 @@ function SpeakPractice({ target, speakText, onScore, label, compact = false, vi,
     onScore && onScore(r.score, said);
   };
   gradeRef.current = grade;
+  useEffect(() => {
+    if (!canUseDemoButton && result?.demo) setResult(null);
+  }, [canUseDemoButton, result]);
 
   const toggleMic = () => {
     if (mic.listening) {
@@ -3021,7 +3078,11 @@ function SpeakPractice({ target, speakText, onScore, label, compact = false, vi,
 
       {result && (
         <div className="wh-pop mt-3 rounded-xl border border-[#D9C4A8] bg-white p-3">
-          <CoachLine teacher={coach.teacher || "susu"} good={result.score >= 0.85} />
+          {result.nohear ? (
+            <CoachLine teacher={coach.teacher || "susu"} text={L("Chưa nghe rõ tiếng bạn — kiểm tra micro rồi thử lại nhé!", "I couldn't hear you yet — check your mic and try again!")} />
+          ) : (
+            <CoachLine teacher={coach.teacher || "susu"} good={result.score >= 0.85} />
+          )}
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div className="font-black">
               {tr("accuracy")} <span style={{ color: result.score >= 0.7 ? C.green : result.score >= 0.4 ? "#C98A10" : C.red }}>{Math.round(result.score * 100)}%</span>
@@ -3419,7 +3480,7 @@ function Round1({ onFinish }) {
       ),
     })),
   ];
-  return <AdventureSequence steps={steps} teacher={round1.teacher} onFinish={onFinish} />;
+  return <AdventureSequence steps={steps} teacher={round1.teacher} level={1} onFinish={onFinish} />;
 }
 
 /* ---------------------------------------------------------------------------
@@ -3468,7 +3529,7 @@ function Round2({ onFinish }) {
       />
     ),
   }));
-  return <AdventureSequence steps={steps} teacher={round2.teacher} onFinish={onFinish} />;
+  return <AdventureSequence steps={steps} teacher={round2.teacher} level={2} onFinish={onFinish} />;
 }
 
 /* ---------------------------------------------------------------------------
@@ -3485,7 +3546,7 @@ function Round3({ onFinish }) {
       <McqSpeak prompt={q.q} options={q.options} answer={q.answer} explanation={q.explanation} sentence={q.q.replace(/_{3,}/, q.answer)} tip={q.pronunciationTip} onDone={done} />
     ),
   }));
-  return <AdventureSequence steps={steps} teacher={round3.teacher} onFinish={onFinish} />;
+  return <AdventureSequence steps={steps} teacher={round3.teacher} level={3} onFinish={onFinish} />;
 }
 
 /* ---------------------------------------------------------------------------
@@ -3591,7 +3652,7 @@ function Round4({ onFinish }) {
     ...round4.dialogue.map((d, k) => ({ section: `Hội thoại lượt ${k + 1}/4`, sectionEn: `Conversation turn ${k + 1}/4`, skill: "comm", label: d.partner, render: (done) => <DialogueTurn d={d} onDone={done} /> })),
     { section: "Xếp đồ vào ba lô", sectionEn: "Pack the backpack", skill: "vocab", label: "Packing", weight: 1.5, render: (done) => <PackingStep onDone={done} /> },
   ];
-  return <AdventureSequence steps={steps} teacher={round4.teacher} onFinish={onFinish} />;
+  return <AdventureSequence steps={steps} teacher={round4.teacher} level={4} onFinish={onFinish} />;
 }
 
 /* ---------------------------------------------------------------------------
@@ -3647,7 +3708,7 @@ function Round5({ onFinish }) {
       render: (done) => <SpeakStep target={l.text} vi={l.vi} tip={l.pronunciationTip} label={<T en="Give the visitors a tour" vi="Thuyết minh cho du khách" />} onDone={done} header={<InfoCardHaLong />} />,
     })),
   ];
-  return <AdventureSequence steps={steps} teacher={round5.teacher} onFinish={onFinish} />;
+  return <AdventureSequence steps={steps} teacher={round5.teacher} level={5} onFinish={onFinish} />;
 }
 
 /* ---------------------------------------------------------------------------
@@ -6984,7 +7045,9 @@ export default function App() {
     LS.set("wh_view_all", v);
     setViewAllPref(v);
   };
-  const canUseDemoButton = role === "teacher" || pinUnlocked || isDemoMode;
+  /* Công cụ thuyết trình (Mock, Skip, Ngủ nhanh) chỉ hiện khi đang "Xem hết"; "Xem như HS" luôn ẩn */
+  const showTeacherDemoTools = (role === "teacher" || viewAllAllowed) && viewAllPref !== false;
+  const canUseDemoButton = showTeacherDemoTools;
   const demoAccess = useMemo(() => ({ canUseDemoButton, isStudent: role === "student" }), [canUseDemoButton, role]);
 
   /* ---- Tải tiến trình ---- */
@@ -7378,8 +7441,13 @@ export default function App() {
     };
     run(0);
   };
+  const skipGuard = useRef(0);
   const demoSkipLevel = () => {
     if (!canUseDemoButton || !active) return;
+    const now = Date.now();
+    if (now - skipGuard.current < 600) return; // chống bấm đúp: mỗi lần bấm chỉ sang đúng 1 Level
+    skipGuard.current = now;
+    stopSpeak();
     sfx("page");
     if (active >= 6) {
       setActive(null);

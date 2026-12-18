@@ -5177,6 +5177,111 @@ function WelcomeHouse({ onEnter, langBtn }) {
   );
 }
 
+/* Cách đăng nhập khác Google (vẫn lưu chung public.wh_progress qua Supabase Auth):
+   1) Mã học sinh + PIN 4 số – ẩn danh, email nội bộ <mã>@wonderhome.local (cần TẮT "Confirm email" trên Supabase)
+   2) Email & Mật khẩu – Đăng nhập / Đăng ký */
+const cleanCode = (c) =>
+  String(c || "")
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .replace(/đ/gi, "d")
+    .toLowerCase()
+    .replace(/[^a-z0-9]/g, "")
+    .slice(0, 24);
+const pinPassword = (code, pin) => `wh5-${code}-pin-${pin}`;
+function OtherLogin() {
+  const { L } = useLang();
+  const [mode, setMode] = useState("code");
+  const [code, setCode] = useState("");
+  const [pin, setPin] = useState("");
+  const [email, setEmail] = useState("");
+  const [pw, setPw] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [msg, setMsg] = useState("");
+  const [err, setErr] = useState("");
+  const explain = (e) => {
+    const m = (e && e.message) || String(e || "");
+    if (/confirm/i.test(m)) return L("Tài khoản cần xác nhận email. Giáo viên hãy tắt “Confirm email” trong Supabase (Authentication → Sign In / Providers → Email).", "This account needs email confirmation. Teacher: turn off “Confirm email” in Supabase (Authentication → Sign In / Providers → Email).");
+    if (/invalid login/i.test(m)) return L("Sai mã/email hoặc mật khẩu (PIN).", "Wrong code/email or password (PIN).");
+    return m;
+  };
+  const loginCode = async () => {
+    const c = cleanCode(code);
+    if (c.length < 3 || !/^\d{4}$/.test(pin)) {
+      setErr(L("Mã học sinh từ 3 ký tự và PIN đúng 4 chữ số.", "Student code needs 3+ characters and a 4-digit PIN."));
+      return;
+    }
+    setBusy(true);
+    setErr("");
+    setMsg("");
+    const em = `${c}@wonderhome.local`;
+    const password = pinPassword(c, pin);
+    let { error } = await supabase.auth.signInWithPassword({ email: em, password });
+    if (error && /invalid login/i.test(error.message)) {
+      // chưa có mã này → tạo mới; đã có mà sai PIN → báo sai PIN
+      const r = await supabase.auth.signUp({ email: em, password, options: { data: { full_name: code.trim(), login: "code" } } });
+      if (r.error) error = /already|registered/i.test(r.error.message) ? { message: "Invalid login credentials" } : r.error;
+      else if (!r.data.session) error = { message: "Email not confirmed" };
+      else error = null;
+    }
+    setBusy(false);
+    if (error) setErr(explain(error));
+  };
+  const loginEmail = async (signup) => {
+    if (!email.includes("@") || pw.length < 6) {
+      setErr(L("Nhập email hợp lệ và mật khẩu từ 6 ký tự.", "Enter a valid email and a password of 6+ characters."));
+      return;
+    }
+    setBusy(true);
+    setErr("");
+    setMsg("");
+    const r = signup ? await supabase.auth.signUp({ email: email.trim(), password: pw }) : await supabase.auth.signInWithPassword({ email: email.trim(), password: pw });
+    setBusy(false);
+    if (r.error) setErr(explain(r.error));
+    else if (signup && !r.data.session) setMsg(L("Đã tạo tài khoản. Hãy mở email để xác nhận rồi đăng nhập.", "Account created. Check your email to confirm, then sign in."));
+  };
+  const inp = "mt-1 w-full rounded-xl border border-[#D9C4A8] bg-white px-3 py-2.5 text-base font-bold outline-none";
+  return (
+    <div className="rounded-2xl border border-[#E3D2BC] bg-[#FFFDF7] p-3">
+      <div className="mb-2 flex gap-1.5 text-sm font-bold">
+        <button type="button" onClick={() => setMode("code")} className={`rounded-full border px-3 py-1 ${mode === "code" ? "border-[#B99572] bg-[#F3E4CF]" : "border-[#E3D2BC] bg-white"}`}>
+          {L("Mã học sinh + PIN (khuyên dùng)", "Student code + PIN (recommended)")}
+        </button>
+        <button type="button" onClick={() => setMode("email")} className={`rounded-full border px-3 py-1 ${mode === "email" ? "border-[#B99572] bg-[#F3E4CF]" : "border-[#E3D2BC] bg-white"}`}>
+          {L("Email & Mật khẩu", "Email & Password")}
+        </button>
+      </div>
+      {mode === "code" ? (
+        <div className="grid grid-cols-[1fr_110px] gap-2">
+          <label className="text-xs font-black text-[#8A6D52]">
+            {L("Mã học sinh", "Student code")}
+            <input value={code} onChange={(e) => setCode(e.target.value)} autoComplete="username" placeholder="6a1-minhan" className={inp} />
+          </label>
+          <label className="text-xs font-black text-[#8A6D52]">
+            {L("PIN 4 số", "4-digit PIN")}
+            <input value={pin} onChange={(e) => setPin(e.target.value.replace(/\D/g, "").slice(0, 4))} inputMode="numeric" type="password" autoComplete="current-password" placeholder="••••" className={inp} />
+          </label>
+          <Btn tone="brown" className="col-span-2" disabled={busy} onClick={loginCode}>
+            {busy ? L("Đang vào…", "Signing in…") : L("Vào học", "Start")}
+          </Btn>
+          <div className="col-span-2 text-xs font-bold text-[#8A6D52]">{L("Lần đầu nhập mã mới sẽ tự tạo tài khoản. Không cần email, nhớ mã và PIN để học trên máy khác.", "A new code creates your account. No email needed – remember your code and PIN to use other devices.")}</div>
+        </div>
+      ) : (
+        <div className="grid gap-2">
+          <input value={email} onChange={(e) => setEmail(e.target.value)} type="email" autoComplete="email" placeholder="email@example.com" className={inp} />
+          <input value={pw} onChange={(e) => setPw(e.target.value)} type="password" autoComplete="current-password" placeholder={L("Mật khẩu (từ 6 ký tự)", "Password (6+ characters)")} className={inp} />
+          <div className="grid grid-cols-2 gap-2">
+            <Btn tone="brown" disabled={busy} onClick={() => loginEmail(false)}>{L("Đăng nhập", "Sign in")}</Btn>
+            <Btn tone="cream" disabled={busy} onClick={() => loginEmail(true)}>{L("Đăng ký mới", "Sign up")}</Btn>
+          </div>
+        </div>
+      )}
+      {err && <div className="mt-2 rounded-xl bg-[#FCE1E0] px-3 py-2 text-sm font-bold text-[#A33A35]">{err}</div>}
+      {msg && <div className="mt-2 rounded-xl bg-[#DDF2E3] px-3 py-2 text-sm font-bold text-[#24553A]">{msg}</div>}
+    </div>
+  );
+}
+
 function Welcome({ onGoogle, onDemo, onTeacher, busy, authError }) {
   const { t, L, vi } = useLang();
   const [demoOpen, setDemoOpen] = useState(false);
@@ -5213,6 +5318,7 @@ function Welcome({ onGoogle, onDemo, onTeacher, busy, authError }) {
               </svg>
               {busy ? t("googleBusy") : t("google")}
             </Btn>
+            <OtherLogin />
             <Btn tone="gold" onClick={() => setDemoOpen(true)}>
               {t("demo")}
             </Btn>

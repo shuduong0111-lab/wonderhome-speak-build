@@ -78,6 +78,9 @@ const MIC_ERR_EN = {
   "Không mở được micro trên thiết bị này.": "Couldn't open the microphone on this device.",
   "Trình duyệt chặn nhận dạng giọng nói. Hãy dùng Chrome hoặc Edge và cho phép Micro.": "The browser blocked speech recognition. Use Chrome or Edge and allow the Microphone.",
   "Trình duyệt này chưa hỗ trợ nhận dạng giọng nói (hãy dùng Chrome / Edge). Con vẫn được ghi âm – bấm micro lần nữa để dừng.": "This browser can't recognise speech (use Chrome / Edge). You are still being recorded – tap the mic again to stop.",
+  "Mất kết nối tới dịch vụ nhận dạng giọng nói. Hãy kiểm tra Internet và dùng Chrome hoặc Edge.": "Lost connection to the speech service. Check the Internet and use Chrome or Edge.",
+  "Không tìm thấy micro. Hãy cắm/bật micro rồi thử lại.": "No microphone found. Plug in or turn on the mic and try again.",
+  "Chưa nghe thấy giọng con. Hãy bấm micro, chờ 1 giây rồi đọc to, rõ và gần micro hơn nhé.": "I couldn't hear you. Tap the mic, wait 1 second, then read loudly and clearly, closer to the mic.",
 };
 const BROWSER_HINT = "Con hãy mở đường link này bằng trình duyệt Google Chrome hoặc Safari để bật Micro luyện nói nhé!";
 function BrowserNotice() {
@@ -736,6 +739,14 @@ function analyzeSpeech(target, said, sentenceTip, segs, en = false) {
    5. HOOK MICRO: SpeechRecognition (chữ trực tiếp) + MediaRecorder (ghi âm thật)
    --------------------------------------------------------------------------- */
 const SR = typeof window !== "undefined" ? window.SpeechRecognition || window.webkitSpeechRecognition : null;
+/* Điện thoại (Android/iPhone): micro chỉ phục vụ 1 nơi một lúc. Nếu vừa ghi âm (MediaRecorder) vừa nhận dạng
+   (SpeechRecognition) thì bộ nhận dạng thường không nghe được gì → trên điện thoại chỉ bật nhận dạng. */
+const IS_MOBILE = typeof navigator !== "undefined" && /Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent || "");
+const MIC_ERR = {
+  network: "Mất kết nối tới dịch vụ nhận dạng giọng nói. Hãy kiểm tra Internet và dùng Chrome hoặc Edge.",
+  capture: "Không tìm thấy micro. Hãy cắm/bật micro rồi thử lại.",
+  nospeech: "Chưa nghe thấy giọng con. Hãy bấm micro, chờ 1 giây rồi đọc to, rõ và gần micro hơn nhé.",
+};
 function useSpeechRecorder() {
   const [listening, setListening] = useState(false);
   const [live, setLive] = useState("");
@@ -770,6 +781,7 @@ function useSpeechRecorder() {
     setListening(false);
     Ambient.setDuck(false);
     const text = `${st.final || ""} ${st.interim || ""}`.trim();
+    if (!text && st.rec) setError((er) => er || MIC_ERR.nospeech);
     const segs = [...(st.segs || [])];
     if (st.interim && st.interim.trim()) segs.push({ text: st.interim, conf: null });
     st.onDone && st.onDone({ text, segs, blob, url });
@@ -789,7 +801,7 @@ function useSpeechRecorder() {
       Ambient.setDuck(true);
       // a) Ghi âm thật giọng học sinh
       try {
-        if (navigator.mediaDevices && window.MediaRecorder) {
+        if (navigator.mediaDevices && window.MediaRecorder && !(IS_MOBILE && SR)) {
           const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
           st.stream = stream;
           const mime = ["audio/webm;codecs=opus", "audio/webm", "audio/mp4", "audio/ogg"].find((t) => MediaRecorder.isTypeSupported && MediaRecorder.isTypeSupported(t));
@@ -831,6 +843,12 @@ function useSpeechRecorder() {
           if (e.error === "not-allowed" || e.error === "service-not-allowed") {
             st.keep = false;
             setError("Trình duyệt chặn nhận dạng giọng nói. Hãy dùng Chrome hoặc Edge và cho phép Micro.");
+          } else if (e.error === "network") {
+            st.keep = false;
+            setError(MIC_ERR.network);
+          } else if (e.error === "audio-capture") {
+            st.keep = false;
+            setError(MIC_ERR.capture);
           }
         };
         rec.onend = () => {

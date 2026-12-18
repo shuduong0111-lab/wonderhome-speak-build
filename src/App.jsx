@@ -743,7 +743,7 @@ function analyzeSpeech(target, said, sentenceTip, segs, en = false) {
 const SR = typeof window !== "undefined" ? window.SpeechRecognition || window.webkitSpeechRecognition : null;
 /* Điện thoại (Android/iPhone): micro chỉ phục vụ 1 nơi một lúc. Nếu vừa ghi âm (MediaRecorder) vừa nhận dạng
    (SpeechRecognition) thì bộ nhận dạng thường không nghe được gì → trên điện thoại chỉ bật nhận dạng. */
-const IS_MOBILE = typeof navigator !== "undefined" && /Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent || "");
+const IS_ANDROID = typeof navigator !== "undefined" && /Android/i.test(navigator.userAgent || "");
 /* Trình duyệt có SpeechRecognition nhưng không có dịch vụ nhận dạng của Google → luôn trả về rỗng */
 const NO_SR_SERVICE = typeof navigator !== "undefined" && /coc_coc|CocCoc|Electron|Claude\/|Zalo|FBAN|FBAV|Instagram|Line\//i.test(navigator.userAgent || "");
 const MIC_ERR = {
@@ -758,39 +758,76 @@ function useSpeechRecorder() {
   const [live, setLive] = useState("");
   const [audioUrl, setAudioUrl] = useState(null);
   const [error, setError] = useState("");
-  const [diag, setDiag] = useState(""); // các mốc của bộ nhận dạng (start · audio · sound · speech · result · end · err:…)
+  const [errCode, setErrCode] = useState(""); // mã lỗi kỹ thuật thật (not-allowed, network, audio-capture, no-speech, NotReadableError…)
+  const [diag, setDiag] = useState(""); // các mốc: gum · live · rec · start · audio · sound · speech · result · end · err:…
   const [level, setLevel] = useState(0); // mức âm lượng micro 0..1
   const s = useRef({ active: false });
+  const urlRef = useRef(null);
+
+  const note = (k) => {
+    const st = s.current;
+    if (!st.diag) st.diag = [];
+    if (!st.diag.includes(k)) st.diag.push(k);
+    setDiag(st.diag.join(" · "));
+  };
+  const fail = (code, msg) => {
+    console.error("[WonderHome mic]", code, msg || "");
+    setErrCode((c) => c || code);
+    if (msg) setError((e) => e || msg);
+  };
 
   const finish = useCallback(async () => {
     const st = s.current;
     if (!st.active) return;
     st.active = false;
     st.keep = false;
-    try {
-      st.rec && st.rec.stop();
-    } catch {
-      /* đã dừng */
-    }
-    const blob = await new Promise((resolve) => {
+    clearTimeout(st.silenceT);
+    clearTimeout(st.capT);
+    // 1) dừng nhận dạng và chờ nó kết thúc hẳn (tối đa 1,2 s) để gom nốt kết quả tạm
+    const srDone = new Promise((resolve) => {
+      if (!st.rec || st.srEnded) return resolve();
+      st.onSrEnd = resolve;
+      try {
+        st.rec.stop();
+      } catch {
+        resolve();
+      }
+      setTimeout(resolve, 1200);
+    });
+    // 2) dừng ghi âm: Blob chỉ được tạo trong onstop, từ toàn bộ chunks
+    const recDone = new Promise((resolve) => {
       const m = st.media;
-      if (!m || m.state === "inactive") return resolve(null);
+      if (!m || m.state === "inactive") return resolve(st.chunks.length ? new Blob(st.chunks, { type: (m && m.mimeType) || "audio/webm" }) : null);
       m.onstop = () => resolve(st.chunks.length ? new Blob(st.chunks, { type: m.mimeType || "audio/webm" }) : null);
       try {
+        m.requestData && m.requestData();
         m.stop();
       } catch {
         resolve(null);
       }
     });
+    const [blob] = await Promise.all([recDone, srDone]);
+    // 3) chỉ tắt micro SAU khi cả MediaRecorder và SpeechRecognition đã dừng
     if (st.stream) st.stream.getTracks().forEach((t) => t.stop());
-    await new Promise((r) => setTimeout(r, st.rec ? 450 : 0));
-    const url = blob ? URL.createObjectURL(blob) : null;
+    if (st.ac) st.ac.close().catch(() => {});
+    // 4) luôn giữ bản ghi cho nút "Nghe lại giọng con", kể cả khi chấm chữ thất bại
+    let url = null;
+    if (blob && blob.size > 0) {
+      if (urlRef.current) URL.revokeObjectURL(urlRef.current);
+      url = URL.createObjectURL(blob);
+      urlRef.current = url;
+      note("blob");
+    }
     setAudioUrl(url);
     setListening(false);
+    setLevel(0);
     Ambient.setDuck(false);
     const text = `${st.final || ""} ${st.interim || ""}`.trim();
-    setLevel(0);
-    if (!text && st.rec) setError((er) => er || (NO_SR_SERVICE ? MIC_ERR.browser : st.stream && st.peak < 0.06 ? MIC_ERR.silent : MIC_ERR.nospeech));
+    if (!text) {
+      if (NO_SR_SERVICE) fail("browser", MIC_ERR.browser);
+      else if (st.stream && st.peak < 0.04) fail("silent", MIC_ERR.silent);
+      else if (st.rec) fail("no-speech", MIC_ERR.nospeech);
+    }
     const segs = [...(st.segs || [])];
     if (st.interim && st.interim.trim()) segs.push({ text: st.interim, conf: null });
     st.onDone && st.onDone({ text, segs, blob, url });
@@ -801,32 +838,95 @@ function useSpeechRecorder() {
       const st = s.current;
       if (st.active) return;
       stopSpeak();
-      Object.assign(st, { active: true, keep: continuous, final: "", interim: "", segs: [], chunks: [], onDone, onText, rec: null, media: null, stream: null, diag: [], peak: 0 });
+      Object.assign(st, { active: true, keep: true, wantContinuous: continuous, final: "", interim: "", segs: [], chunks: [], onDone, onText, rec: null, media: null, stream: null, ac: null, diag: [], peak: 0, srEnded: false, onSrEnd: null, heard: false });
       setLive("");
       setError("");
+      setErrCode("");
       setDiag("");
       setLevel(0);
-      setAudioUrl(null);
       setListening(true);
       sfx("mic");
       Ambient.setDuck(true);
-      const note = (k) => {
-        if (!st.diag.includes(k)) st.diag.push(k);
-        setDiag(st.diag.join(" · "));
-      };
-      // a) Nhận dạng giọng nói (bật TRƯỚC để micro ưu tiên cho bộ nhận dạng)
+
+      // Android: Chrome không cho mở micro song song với nhận dạng (bộ nhận dạng sẽ không nghe thấy gì) → chỉ nhận dạng
+      const androidSR = IS_ANDROID && SR;
+      // a) Xin micro trước, kiểm tra track đang "live"
+      let track = null;
+      if (!androidSR) try {
+        if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) throw Object.assign(new Error("getUserMedia unavailable"), { name: "NoMediaDevices" });
+        const stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true } });
+        st.stream = stream;
+        note("gum");
+        track = stream.getAudioTracks()[0] || null;
+        if (track && track.readyState === "live") note("live");
+        else fail(`track-${track ? track.readyState : "none"}`, MIC_ERR.capture);
+        if (!st.active) {
+          stream.getTracks().forEach((t) => t.stop());
+          return;
+        }
+      } catch (e) {
+        const name = (e && e.name) || "Error";
+        fail(name, name === "NotAllowedError" || name === "SecurityError" ? "Trình duyệt chưa được phép dùng micro. Hãy bấm biểu tượng ổ khóa trên thanh địa chỉ và cho phép Micro." : name === "NotFoundError" ? MIC_ERR.capture : "Không mở được micro trên thiết bị này.");
+        console.error("[WonderHome mic] getUserMedia:", e && e.message);
+      }
+
+      // b) Ghi âm bằng MediaRecorder trên chính stream đó (độc lập với nhận dạng)
+      if (st.stream && window.MediaRecorder) {
+        try {
+          const mime = ["audio/webm;codecs=opus", "audio/webm", "audio/mp4"].find((t) => MediaRecorder.isTypeSupported && MediaRecorder.isTypeSupported(t));
+          const m = new MediaRecorder(st.stream, mime ? { mimeType: mime } : undefined);
+          m.ondataavailable = (e) => e.data && e.data.size && st.chunks.push(e.data);
+          m.onerror = (e) => fail(`recorder-${(e && e.error && e.error.name) || "error"}`);
+          m.start(250);
+          st.media = m;
+          note("rec");
+        } catch (e) {
+          fail(`recorder-${(e && e.name) || "error"}`);
+        }
+        // thanh mức âm lượng thật
+        try {
+          const AC = window.AudioContext || window.webkitAudioContext;
+          const ac = new AC();
+          st.ac = ac;
+          if (ac.state === "suspended") ac.resume().catch(() => {});
+          const an = ac.createAnalyser();
+          an.fftSize = 512;
+          ac.createMediaStreamSource(st.stream).connect(an);
+          const buf = new Uint8Array(an.fftSize);
+          const tick = () => {
+            if (!st.active) return;
+            an.getByteTimeDomainData(buf);
+            let peak = 0;
+            for (let i = 0; i < buf.length; i++) peak = Math.max(peak, Math.abs(buf[i] - 128));
+            const lv = Math.min(1, peak / 64);
+            st.peak = Math.max(st.peak, lv);
+            setLevel(lv);
+            requestAnimationFrame(tick);
+          };
+          tick();
+        } catch {
+          /* không có AudioContext */
+        }
+      }
+
+      // c) Nhận dạng giọng nói: lỗi ở đây KHÔNG dừng việc ghi âm
       if (SR) {
         const rec = new SR();
         rec.lang = "en-US";
         rec.interimResults = true;
-        rec.continuous = continuous;
+        rec.continuous = true; // không tự ngắt khi con ngập ngừng; dừng bằng nút hoặc tự dừng khi im lặng
         rec.maxAlternatives = 1;
+        const armSilence = () => {
+          clearTimeout(st.silenceT);
+          if (!st.wantContinuous) st.silenceT = setTimeout(() => st.active && finish(), 1800);
+        };
         rec.onstart = () => note("start");
         rec.onaudiostart = () => note("audio");
         rec.onsoundstart = () => note("sound");
         rec.onspeechstart = () => note("speech");
         rec.onresult = (e) => {
           note("result");
+          st.heard = true;
           let fin = "";
           let inter = "";
           for (let i = e.resultIndex; i < e.results.length; i++) {
@@ -842,84 +942,59 @@ function useSpeechRecorder() {
           const txt = `${st.final} ${inter}`.trim();
           setLive(txt);
           st.onText && st.onText(txt);
+          armSilence();
         };
         rec.onerror = (e) => {
-          note(`err:${e.error}`);
-          if (e.error === "not-allowed" || e.error === "service-not-allowed") {
+          const code = (e && e.error) || "error";
+          note(`err:${code}`);
+          if (code === "not-allowed" || code === "service-not-allowed") {
             st.keep = false;
-            setError("Trình duyệt chặn nhận dạng giọng nói. Hãy dùng Chrome hoặc Edge và cho phép Micro.");
-          } else if (e.error === "network") {
+            fail(code, "Trình duyệt chặn nhận dạng giọng nói. Hãy dùng Chrome hoặc Edge và cho phép Micro.");
+          } else if (code === "network") {
             st.keep = false;
-            setError(MIC_ERR.network);
-          } else if (e.error === "audio-capture") {
+            fail(code, MIC_ERR.network);
+          } else if (code === "audio-capture") {
             st.keep = false;
-            setError(MIC_ERR.capture);
-          }
+            fail(code, MIC_ERR.capture);
+          } else if (code !== "aborted") fail(code);
         };
         rec.onend = () => {
           note("end");
+          st.srEnded = true;
+          if (st.onSrEnd) {
+            st.onSrEnd();
+            return;
+          }
+          // Chrome hay tự ngắt sớm: nếu vẫn đang nghe thì bật lại
           if (st.active && st.keep) {
             try {
+              st.srEnded = false;
               rec.start();
+              return;
             } catch {
               /* bỏ qua */
             }
-          } else if (st.active) finish();
+          }
+          if (st.active && !st.media) finish();
         };
+        st.rec = rec;
         try {
           rec.start();
-          st.rec = rec;
         } catch (e) {
-          note(`err:start-${(e && e.name) || "x"}`);
+          st.rec = null;
+          fail(`start-${(e && e.name) || "error"}`);
         }
       }
-      // b) Ghi âm thật giọng học sinh (máy tính) + thanh mức âm lượng để kiểm tra micro
-      try {
-        if (navigator.mediaDevices && window.MediaRecorder && !(IS_MOBILE && SR)) {
-          const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
-          st.stream = stream;
-          if (!st.active) {
-            stream.getTracks().forEach((t) => t.stop());
-            return;
-          }
-          const mime = ["audio/webm;codecs=opus", "audio/webm", "audio/mp4", "audio/ogg"].find((t) => MediaRecorder.isTypeSupported && MediaRecorder.isTypeSupported(t));
-          const m = new MediaRecorder(stream, mime ? { mimeType: mime } : undefined);
-          m.ondataavailable = (e) => e.data && e.data.size && st.chunks.push(e.data);
-          m.start(250);
-          st.media = m;
-          try {
-            const AC = window.AudioContext || window.webkitAudioContext;
-            const ac = new AC();
-            const an = ac.createAnalyser();
-            an.fftSize = 512;
-            ac.createMediaStreamSource(stream).connect(an);
-            const buf = new Uint8Array(an.fftSize);
-            const tick = () => {
-              if (!st.active) {
-                ac.close().catch(() => {});
-                return;
-              }
-              an.getByteTimeDomainData(buf);
-              let peak = 0;
-              for (let i = 0; i < buf.length; i++) peak = Math.max(peak, Math.abs(buf[i] - 128));
-              const lv = Math.min(1, peak / 64);
-              st.peak = Math.max(st.peak, lv);
-              setLevel(lv);
-              requestAnimationFrame(tick);
-            };
-            tick();
-          } catch {
-            /* không có AudioContext: bỏ qua thanh âm lượng */
-          }
-        }
-      } catch (e) {
-        note(`mic:${(e && e.name) || "x"}`);
-        setError(e && e.name === "NotAllowedError" ? "Trình duyệt chưa được phép dùng micro. Hãy bấm biểu tượng ổ khóa trên thanh địa chỉ và cho phép Micro." : "Không mở được micro trên thiết bị này.");
+      if (!SR) fail("no-sr", "Trình duyệt này chưa hỗ trợ nhận dạng giọng nói (hãy dùng Chrome / Edge). Con vẫn được ghi âm – bấm micro lần nữa để dừng.");
+      if (!st.rec && !st.media) {
+        finish();
+        return;
       }
-      if (!SR) {
-        setError("Trình duyệt này chưa hỗ trợ nhận dạng giọng nói (hãy dùng Chrome / Edge). Con vẫn được ghi âm – bấm micro lần nữa để dừng.");
-        if (!st.media) finish();
-      }
+      // giới hạn thời gian: chưa nói gì sau 10 s → dừng; tối đa 20 s (Level 6 nói dài: 75 s)
+      st.capT = setTimeout(() => st.active && finish(), continuous ? 75000 : 20000);
+      setTimeout(() => {
+        if (st.active && !st.heard && !continuous) finish();
+      }, 10000);
     },
     [finish]
   );
@@ -929,6 +1004,8 @@ function useSpeechRecorder() {
       const st = s.current;
       st.active = false;
       st.keep = false;
+      clearTimeout(st.silenceT);
+      clearTimeout(st.capT);
       try {
         st.rec && st.rec.abort();
       } catch {
@@ -940,12 +1017,27 @@ function useSpeechRecorder() {
         /* bỏ qua */
       }
       if (st.stream) st.stream.getTracks().forEach((t) => t.stop());
+      if (st.ac) st.ac.close().catch(() => {});
       Ambient.setDuck(false);
     },
     []
   );
 
-  return { listening, live, audioUrl, error, diag, level, start, stop: finish, setAudioUrl };
+  return { listening, live, audioUrl, error, errCode, diag, level, start, stop: finish, setAudioUrl };
+}
+
+/* Phát lại bản ghi: báo lỗi phát rõ ràng thay vì im lặng */
+function playRecording(url, ref) {
+  if (!url) return;
+  stopSpeak();
+  const el = (ref && ref.current) || new Audio(url);
+  try {
+    el.currentTime = 0;
+  } catch {
+    /* bỏ qua */
+  }
+  const p = el.play();
+  if (p && p.catch) p.catch((e) => console.error("[WonderHome mic] play:", e && e.name, e && e.message));
 }
 
 const blobToDataUrl = (blob) =>
@@ -2793,13 +2885,18 @@ function SpeakPractice({ target, speakText, onScore, label, compact = false, vi,
             mic.listening ? "wh-pulse bg-[#E86A92] text-white" : "bg-[#FBD3DF] text-[#7A2A44] hover:bg-[#F8C2D3]"
           }`}
         >
-          {mic.listening ? <>⏹ <T en="Listening… tap to stop" vi="Đang nghe" /></> : <>🎤 <T en="Tap & speak" vi="Bấm và nói" /></>}
+          {mic.listening ? <>⏹ <T en="Listening… tap to stop" vi="Đang nghe – bấm để dừng" /></> : <>🎤 <T en="Tap & speak" vi="Bấm và nói" /></>}
         </button>
-        {mic.audioUrl && (
-          <Btn small tone="green" onClick={() => audioRef.current && audioRef.current.play()}>
-            ▶ <T en="Play my voice" vi="Nghe lại giọng con" />
-          </Btn>
+        {mic.listening && (
+          <span className="flex items-center gap-1.5" title="Mic level">
+            <span className="h-2.5 w-24 overflow-hidden rounded-full bg-[#EFE3D3]">
+              <span className="block h-full rounded-full bg-[#3E9E6B] transition-[width] duration-75" style={{ width: `${Math.round(mic.level * 100)}%` }} />
+            </span>
+          </span>
         )}
+        <Btn small tone="green" disabled={!mic.audioUrl || mic.listening} onClick={() => playRecording(mic.audioUrl, audioRef)}>
+          ▶ <T en="Play my voice" vi="Nghe lại giọng con" />
+        </Btn>
         {canUseDemoButton && (
           <Btn small tone="gold" onClick={() => grade(tts, true)} title={L("Dùng để kiểm thử nhanh khi không có micro", "For quick testing without a microphone")}>
             ✨ <T en="Simulate perfect speech (Demo)" vi="Giả lập nói chuẩn" />
@@ -2815,7 +2912,12 @@ function SpeakPractice({ target, speakText, onScore, label, compact = false, vi,
           {mic.live || <span className="italic text-[#B9A38B]">…</span>}
         </div>
       )}
-      {mic.error && <div className="mt-2 rounded-xl bg-[#FCE1E0] px-3 py-2 text-sm font-bold text-[#A33A35]">{showVi ? mic.error : MIC_ERR_EN[mic.error] || "Microphone problem – please use Chrome or Edge and allow the microphone."}</div>}
+      {(mic.error || mic.errCode) && (
+        <div className="mt-2 rounded-xl bg-[#FCE1E0] px-3 py-2 text-sm font-bold text-[#A33A35]">
+          {mic.error ? (showVi ? mic.error : MIC_ERR_EN[mic.error] || "Microphone problem – please use Chrome or Edge and allow the microphone.") : null}
+          {mic.errCode && <span className="ml-1 font-mono text-xs opacity-80">[{showVi ? "Lỗi" : "Error"}: {mic.errCode}]</span>}
+        </div>
+      )}
       <MicDiag mic={mic} />
 
       {result && (
@@ -2981,14 +3083,9 @@ const SPEAK_PASS = 0.5;
 const SPEAK_MAX_TRIES = 3;
 /* Thanh mức âm lượng khi đang nghe + mã chẩn đoán nhỏ (để giáo viên chụp gửi khi micro lỗi) */
 function MicDiag({ mic }) {
-  if (!mic.listening && !mic.diag) return null;
+  if (!mic.diag) return null;
   return (
     <div className="mt-2 flex items-center gap-2 text-[11px] font-bold text-[#9A8B7A]">
-      {mic.listening && (
-        <span className="h-2 w-24 overflow-hidden rounded-full bg-[#EFE3D3]" title="Mic level">
-          <span className="block h-full rounded-full bg-[#3E9E6B] transition-[width] duration-75" style={{ width: `${Math.round(mic.level * 100)}%` }} />
-        </span>
-      )}
       {mic.diag && <span className="truncate">mic: {mic.diag}</span>}
     </div>
   );
@@ -3004,7 +3101,7 @@ function SpeakNext({ best, tries, onClick }) {
           {best == null ? (
             <T en="Read the sentence aloud to continue." vi="Đọc to câu trên để đi tiếp." />
           ) : (
-            <T en={`Reach 50% to continue (or ${left} more tries).`} vi={`Cần đạt 50% để đi tiếp (hoặc thử thêm ${left} lần).`} />
+            <T en={`Reach 50% to continue (or ${left} more ${left === 1 ? "try" : "tries"}).`} vi={`Cần đạt 50% để đi tiếp (hoặc thử thêm ${left} lần).`} />
           )}
         </span>
       )}
@@ -3842,7 +3939,12 @@ function Round6({ onFinish }) {
             {text || <span className="italic text-[#B9A38B]">…</span>}
           </div>
         )}
-        {mic.error && <div className="mt-2 rounded-xl bg-[#FCE1E0] px-3 py-2 text-sm font-bold text-[#A33A35]">{showVi ? mic.error : MIC_ERR_EN[mic.error] || "Microphone problem – please use Chrome or Edge and allow the microphone."}</div>}
+        {(mic.error || mic.errCode) && (
+        <div className="mt-2 rounded-xl bg-[#FCE1E0] px-3 py-2 text-sm font-bold text-[#A33A35]">
+          {mic.error ? (showVi ? mic.error : MIC_ERR_EN[mic.error] || "Microphone problem – please use Chrome or Edge and allow the microphone.") : null}
+          {mic.errCode && <span className="ml-1 font-mono text-xs opacity-80">[{showVi ? "Lỗi" : "Error"}: {mic.errCode}]</span>}
+        </div>
+      )}
       <MicDiag mic={mic} />
       </Panel>
 
@@ -3873,7 +3975,7 @@ function Round6({ onFinish }) {
             {result.url && (
               <>
                 <audio ref={audioRef} src={result.url} className="hidden" />
-                <Btn tone="green" onClick={() => audioRef.current && audioRef.current.play()}>
+                <Btn tone="green" disabled={!result.url} onClick={() => playRecording(result.url, audioRef)}>
                   ▶ <T en="Play my voice" vi="Nghe lại giọng con" />
                 </Btn>
               </>

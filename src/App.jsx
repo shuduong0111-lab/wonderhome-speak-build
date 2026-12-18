@@ -45,7 +45,8 @@ const PROGRESS_TABLE = "wh_progress";
 const RECORDINGS_BUCKET = "wh-recordings";
 const TEACHER_PIN = "2026";
 const PROFILES_TABLE = "profiles"; // nhân vật, xu, kho đồ, bố cục phòng
-const STARTING_COINS = 100; // xu khởi đầu
+const STARTING_COINS = 0; // học sinh bắt đầu 0 xu (chỉ nhận xu điểm danh ngày đầu)
+const DEMO_COINS = 10000; // Chế độ Demo/Giáo viên: 10.000 xu để trình diễn
 const HISTORY_MAX = 60; // số lượt làm bài gần nhất lưu cho giáo viên xem
 
 /* Quyền hiển thị nút "Giả lập nói chuẩn (Demo)":
@@ -54,6 +55,19 @@ const HISTORY_MAX = 60; // số lượt làm bài gần nhất lưu cho giáo vi
 const TEACHER_SESSION_KEY = "wh5:teacherUnlocked";
 const DemoAccess = createContext({ canUseDemoButton: false, isStudent: false });
 const useDemoAccess = () => useContext(DemoAccess);
+/* Nút Demo "Skip câu": các ô luyện nói đang hiện đăng ký hàm giả lập nói chuẩn vào đây */
+const DemoSkip = { speakers: new Set() };
+/* Giả lập có lỗi: đổi 2 từ dài nhất thành dạng đọc thiếu âm cuối (~70%) */
+function mockErrorText(text) {
+  const words = String(text).split(/\s+/).filter(Boolean);
+  const idx = words
+    .map((w, i) => [w.replace(/[^A-Za-z]/g, "").length, i])
+    .filter(([n]) => n >= 3)
+    .sort((a, b) => b[0] - a[0])
+    .slice(0, 2)
+    .map(([, i]) => i);
+  return words.map((w, i) => (idx.includes(i) ? w.replace(/[^A-Za-z]/g, "").slice(0, -2) || "uh" : w)).join(" ");
+}
 /* Ngôn ngữ giao diện: vi = Song ngữ Việt – Anh · en = 100% tiếng Anh (nút 🇬🇧 EN / 🇻🇳 VI trên thanh trên) */
 const LangCtx = createContext({ vi: true });
 function makeLang(vi) {
@@ -1356,7 +1370,7 @@ const ACCESSORIES = [
   { id: "binoculars", name: "Ống nhòm", price: 60 },
   { id: "crown", name: "Vương miện sao", price: 200, stars: 15 },
 ];
-const DEFAULT_AVATAR = { gender: "girl", skin: 1, eyes: 1, nose: 0, mouth: 0, hair: "ponytail", hairColor: 1, top: "tee", bottom: "pleated", costume: null, acc: ["backpack"] };
+const DEFAULT_AVATAR = { gender: "girl", skin: 1, eyes: 1, nose: 0, mouth: 0, hair: "ponytail", hairColor: 1, top: "tee", bottom: "pleated", costume: null, acc: [] };
 const BOY_PRESET = { gender: "boy", hair: "short", bottom: "shorts", top: "tee" };
 const AvatarCtx = createContext(null);
 
@@ -1420,6 +1434,9 @@ const ACC_ITEMS = [
   { id: "acc_8", name: "Cún Corgi", en: "Corgi", slot: "pet", tab: "pet", price: 110, w: 58 },
   { id: "acc_9", name: "Rồng con", en: "Baby dragon", slot: "pet", tab: "pet", price: 150, stars: 12, w: 58 },
 ];
+/* Đã bỏ hẳn ba lô và mọi loại mũ (mũ tai bèo, mũ lưỡi trai, mũ nồi) khỏi Cửa hàng, Tủ đồ và lớp vẽ */
+const REMOVED_ACC = new Set(["acc_1", "acc_2", "acc2_2", "acc_5", "backpack", "buckethat"]);
+for (let i = ACC_ITEMS.length - 1; i >= 0; i--) if (REMOVED_ACC.has(ACC_ITEMS[i].id)) ACC_ITEMS.splice(i, 1);
 const ACC_BY_ID = Object.fromEntries(ACC_ITEMS.map((a) => [a.id, a]));
 const OUTFIT_BY_ID = Object.fromEntries(OUTFITS.map((o) => [o.id, o]));
 const avatarImg = (id) => `/avatars/${id}.png`;
@@ -1428,13 +1445,20 @@ const DEFAULT_AVATAR2 = { v: 3, gender: "boy", outfit: "boy_default", head: null
 
 /** Chuyển nhân vật cũ (SVG) sang dạng ảnh mới mà không mất lựa chọn của học sinh */
 function normAvatar(a) {
+  const out = normAvatarRaw(a);
+  // dữ liệu cũ còn lưu mũ/ba lô → tự bỏ qua để không lỗi ảnh
+  for (const k of WEAR_SLOTS_ALL) if (out[k] && (REMOVED_ACC.has(out[k]) || !ACC_BY_ID[out[k]])) out[k] = null;
+  return out;
+}
+const WEAR_SLOTS_ALL = ["head", "eyes", "neck", "back", "pet"];
+function normAvatarRaw(a) {
   if (!a) return { ...DEFAULT_AVATAR2 };
   if (a.v === 3) return { ...DEFAULT_AVATAR2, ...a, offs: { ...(a.offs || {}) } };
   // v2: ba lô từng bị đeo sẵn mặc định → tháo ra, con tự chọn lại trong tủ đồ
   if (a.v === 2) return { ...DEFAULT_AVATAR2, ...a, v: 3, back: null, offs: { ...(a.offs || {}) } };
   const gender = a.gender === "girl" ? "girl" : "boy";
   const outfit = a.costume === "aodai" ? `${gender}_aodai` : `${gender}_default`;
-  return { ...DEFAULT_AVATAR2, gender, outfit, head: (a.acc || []).includes("buckethat") ? "acc_1" : null };
+  return { ...DEFAULT_AVATAR2, gender, outfit, head: null };
 }
 
 /* Kiểm tra ảnh có tồn tại không (cache toàn cục) */
@@ -1919,7 +1943,7 @@ function Chibi({ a: aIn, walking = false, size = 120, headOnly = false, classNam
     <svg viewBox={vb} width={size} height={h} className={`${walking ? "chibi-walk" : ""} ${className}`} role="img" aria-label={title || "Nhân vật của con"}>
       <g className="chibi-body">
         {backHair()}
-        {acc.includes("backpack") && !headOnly && (
+        {false && acc.includes("backpack") && !headOnly && (
           <g>
             <rect x="30" y="86" width="60" height="40" rx="10" fill="#7A5A3A" {...S} />
             <rect x="34" y="112" width="52" height="10" rx="4" fill="#5E4329" {...S} strokeWidth="1.6" />
@@ -1932,7 +1956,7 @@ function Chibi({ a: aIn, walking = false, size = 120, headOnly = false, classNam
             <Arm x={31} cls="chibi-arm-l" />
             <Arm x={79} cls="chibi-arm-r" />
             {torso()}
-            {acc.includes("backpack") && <path d="M47 84 L45 118 M73 84 L75 118" stroke="#5E4329" strokeWidth="4" strokeLinecap="round" />}
+            {false && acc.includes("backpack") && <path d="M47 84 L45 118 M73 84 L75 118" stroke="#5E4329" strokeWidth="4" strokeLinecap="round" />}
             {acc.includes("binoculars") && (
               <g>
                 <path d="M50 84 L58 102 M70 84 L62 102" stroke="#4A3525" strokeWidth="1.6" />
@@ -2823,6 +2847,13 @@ function SpeakPractice({ target, speakText, onScore, label, compact = false, vi,
     mic.setAudioUrl(null);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [target]);
+  const gradeRef = useRef(null);
+  useEffect(() => {
+    if (!canUseDemoButton) return;
+    const f = () => gradeRef.current && gradeRef.current(tts, true);
+    DemoSkip.speakers.add(f);
+    return () => DemoSkip.speakers.delete(f);
+  }, [canUseDemoButton, tts]);
 
   const grade = (said, demo = false, segs = null, blob = null) => {
     if (demo && !canUseDemoButton) return;
@@ -2842,6 +2873,7 @@ function SpeakPractice({ target, speakText, onScore, label, compact = false, vi,
       });
     onScore && onScore(r.score, said);
   };
+  gradeRef.current = grade;
 
   const toggleMic = () => {
     if (mic.listening) {
@@ -2908,9 +2940,14 @@ function SpeakPractice({ target, speakText, onScore, label, compact = false, vi,
           ▶ <T en="Play my voice" vi="Nghe lại giọng con" />
         </Btn>
         {canUseDemoButton && (
-          <Btn small tone="gold" onClick={() => grade(tts, true)} title={L("Dùng để kiểm thử nhanh khi không có micro", "For quick testing without a microphone")}>
-            ✨ <T en="Simulate perfect speech (Demo)" vi="Giả lập nói chuẩn" />
-          </Btn>
+          <>
+            <Btn small tone="gold" onClick={() => grade(tts, true)} title={L("Dùng để trình diễn khi không có micro", "For demos without a microphone")}>
+              ✨ <T en="Mock Perfect" vi="Giả lập nói chuẩn" />
+            </Btn>
+            <Btn small tone="cream" onClick={() => grade(mockErrorText(tts), true)} title={L("Mẫu ~70% kèm 2 từ đọc sai", "About 70% with 2 mispronounced words")}>
+              <T en="Mock Errors" vi="Giả lập có lỗi" />
+            </Btn>
+          </>
         )}
       </div>
       <BrowserNotice />
@@ -3882,6 +3919,14 @@ function Round6({ onFinish }) {
     if (mic.listening || !canUseDemoButton) return;
     finishTalk({ text: round6.sampleTalk, blob: null, url: null, demo: true, seconds: 45 });
   };
+  const demoRef = useRef(demo);
+  demoRef.current = demo;
+  useEffect(() => {
+    if (!canUseDemoButton) return;
+    const f = () => demoRef.current();
+    DemoSkip.speakers.add(f);
+    return () => DemoSkip.speakers.delete(f);
+  }, [canUseDemoButton]);
 
   return (
     <div className="space-y-4">
@@ -3942,7 +3987,7 @@ function Round6({ onFinish }) {
           </Btn>
           {canUseDemoButton && (
             <Btn tone="gold" onClick={demo}>
-              ✨ <T en="Simulate perfect speech (Demo)" vi="Giả lập nói chuẩn" />
+              ✨ <T en="Mock Perfect" vi="Giả lập nói chuẩn" />
             </Btn>
           )}
         </div>
@@ -4319,7 +4364,7 @@ function ExplorerRoom({ stars, onOpen, layout = [], arranging = false, onLayoutC
         );
       })}
       {/* 6 vật phẩm Unit 5 – bấm để vào Level, kéo được khi Sắp xếp phòng */}
-      {coreItems.map(({ round, width, it }) => {
+      {coreItems.filter(({ round }) => unlocked(round.id)).map(({ round, width, it }) => {
         const open = unlocked(round.id);
         const st = stars[round.id] || 0;
         const isCur = current === round.id;
@@ -4331,10 +4376,8 @@ function ExplorerRoom({ stars, onOpen, layout = [], arranging = false, onLayoutC
             tabIndex={0}
             onPointerDown={(e) => movable && onDown(e, it)}
             onDragStart={(e) => e.preventDefault()}
-            onClick={() => !arranging && onOpen(round.id)}
-            onKeyDown={(e) => e.key === "Enter" && !arranging && onOpen(round.id)}
-            title={`${round.id}. ${L(round.item, round.itemEn)} – ${round.title}`}
-            className={`group absolute touch-none ${isCur && !arranging ? "wh-bob" : ""} ${arranging ? (movable ? (dragging === it.uid ? "cursor-grabbing" : "cursor-grab") : "pointer-events-none opacity-50") : "cursor-pointer"} ${selRing(it.uid)}`}
+            title={L(round.item, round.itemEn)}
+            className={`group absolute touch-none ${arranging ? (movable ? (dragging === it.uid ? "cursor-grabbing" : "cursor-grab") : "pointer-events-none opacity-50") : "pointer-events-none"} ${selRing(it.uid)}`}
             style={{ left: `${it.x}%`, bottom: `${it.y}%`, width: `${width * (it.s || 1)}%`, transform: "translateX(-50%)", zIndex: arranging && dragging === it.uid ? 1000 : Math.max(3, 10 + zOf(it.y) + (it.z || 0)) }}
           >
             <img
@@ -4344,20 +4387,9 @@ function ExplorerRoom({ stars, onOpen, layout = [], arranging = false, onLayoutC
               className="pointer-events-none w-full transition group-hover:scale-105"
               style={{
                 transform: it.f ? "scaleX(-1)" : undefined,
-                filter: open ? (isCur ? "drop-shadow(0 0 10px rgba(242,177,52,.95)) drop-shadow(0 3px 0 rgba(74,53,37,.3))" : "drop-shadow(0 3px 0 rgba(74,53,37,.3))") : "grayscale(1) brightness(1.08) opacity(.6)",
+                filter: "drop-shadow(0 3px 0 rgba(74,53,37,.3))",
               }}
             />
-            <span className={`absolute -left-1 -top-1 grid h-7 w-7 place-items-center rounded-full border border-[#CDB59A] text-xs font-black md:h-8 md:w-8 md:text-sm ${open ? (st >= 1 ? "bg-[#CFEBD7]" : "bg-[#FBE8BC]") : "bg-[#EEE4D6]"}`}>{round.id}</span>
-            {!open && (
-              <span className="pointer-events-none absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 text-[#6B5442]">
-                <Icon name="lock" size={24} />
-              </span>
-            )}
-            {st > 0 && !arranging && (
-              <span className="pointer-events-none absolute -bottom-3 left-1/2 -translate-x-1/2 rounded-full border border-[#D9C4A8] bg-[#FFFDF7] px-1">
-                <Stars n={st} size={12} />
-              </span>
-            )}
           </div>
         );
       })}
@@ -6332,7 +6364,8 @@ function WorldMap({ stars, startAt, onEnterUnit, bar, tint, lockedUnits = DEFAUL
         {teacherView && <span className="rounded-full border border-[#B9CBE8] bg-[#EEF3FB] px-2 text-xs font-bold text-[#24406E]">{L("Đang xem với quyền Giáo viên", "Teacher view")}</span>}
       </div>
       {msg && <div className="wh-pop mb-2 rounded-xl border border-[#E3D2BC] bg-[#FFF4DE] px-3 py-2 text-sm font-bold">{msg}</div>}
-      <div className="relative w-full select-none overflow-hidden rounded-2xl border border-[#CDB59A]" style={{ height: "min(62vh, 50vw)", minHeight: 220, background: "radial-gradient(circle at 30% 30%, #CDEBF4 0%, #A4D6E8 55%, #86C3DB 100%)" }}>
+      <div className="wh-hscroll -mx-1 overflow-x-auto px-1 pb-1">
+      <div className="relative w-full min-w-[680px] select-none overflow-hidden rounded-2xl border border-[#CDB59A]" style={{ height: "max(min(62vh, 50vw), 340px)", background: "radial-gradient(circle at 30% 30%, #CDEBF4 0%, #A4D6E8 55%, #86C3DB 100%)" }}>
         {tint && <div className="pointer-events-none absolute inset-0 z-[25] transition-colors duration-1000" style={{ background: tint }} />}
         {/* đường mòn nối các khu vực */}
         <svg className="pointer-events-none absolute inset-0 h-full w-full" viewBox="0 0 100 100" preserveAspectRatio="none">
@@ -6360,20 +6393,24 @@ function WorldMap({ stars, startAt, onEnterUnit, bar, tint, lockedUnits = DEFAUL
               style={{ left: `${u.x}%`, top: `${u.y}%` }}
               title={`Unit ${u.n} · ${L(u.vi, u.en)}${st === "locked" ? L(" (đang khóa)", " (locked)") : ""}`}
             >
-              <span
-                className={`relative mx-auto grid place-items-center overflow-hidden border shadow-[0_3px_0_rgba(74,53,37,.18)] ${big ? `h-[clamp(46px,9vw,110px)] w-[clamp(56px,11vw,130px)] border-[#6B5442] ${st === "open" ? "wh-pulse" : ""}` : "h-[clamp(36px,6.5vw,78px)] w-[clamp(42px,7.5vw,88px)] border-[#A8988A]"}`}
-                style={{ borderRadius: ["46% 54% 60% 40%", "58% 42% 45% 55%", "40% 60% 52% 48%"][u.n % 3], background: big ? `url(${MAP_IMG}) center 70%/cover` : st === "locked" ? "#CFC8BD" : "#D8EDCB" }}
-              >
-                {!big && <span className={`text-[clamp(16px,3vw,32px)] ${st === "locked" ? "grayscale" : ""}`}>{u.icon}</span>}
-                {st === "locked" && (
-                  <span className="absolute inset-0 grid place-items-center bg-white/45 text-[#4A3525]">
-                    <Icon name="lock" size={18} strokeWidth={2} />
-                  </span>
-                )}
-              </span>
-              <span className={`mx-auto mt-1 block w-fit max-w-full rounded-full px-1.5 text-[9px] font-bold leading-[14px] sm:text-[11px] ${big ? "bg-[#FFFDF7]" : "bg-[#FFFDF7]/90 text-[#5B4A3B]"}`}>
-                Unit {u.n}
-                <span className="hidden md:inline"> · {L(u.vi, u.en)}</span>
+              {big ? (
+                <span
+                  className={`relative mx-auto grid h-[clamp(46px,9vw,110px)] w-[clamp(56px,11vw,130px)] place-items-center overflow-hidden border border-[#6B5442] shadow-[0_3px_0_rgba(74,53,37,.18)] ${st === "open" ? "wh-pulse" : ""}`}
+                  style={{ borderRadius: "40% 60% 52% 48%", background: `url(${MAP_IMG}) center 70%/cover` }}
+                />
+              ) : (
+                <span className="relative mx-auto block w-[clamp(64px,10vw,124px)]">
+                  <img src={`/islands/unit${u.n}.png`} alt="" draggable={false} className={`w-full drop-shadow-[0_4px_4px_rgba(40,70,90,.25)] ${st === "locked" ? "opacity-75 grayscale-[60%]" : ""}`} />
+                  {st === "locked" && (
+                    <span className="absolute inset-0 grid place-items-center text-[#4A3525]">
+                      <span className="grid h-7 w-7 place-items-center rounded-full bg-white/85"><Icon name="lock" size={15} strokeWidth={2} /></span>
+                    </span>
+                  )}
+                </span>
+              )}
+              <span className="mx-auto mt-1 block w-fit max-w-[140px] rounded-xl border border-[#C9B398]/70 bg-[#FFF9F0]/90 px-2 py-0.5 text-center leading-tight shadow-sm">
+                <span className="block text-[11px] font-extrabold sm:text-xs">Unit {u.n}</span>
+                <span className="block text-[10px] font-bold text-[#5B4A3B] sm:text-[11px]">{L(u.vi, u.en)}</span>
               </span>
               {big && <span className="mx-auto mt-0.5 block w-fit rounded-full bg-[#FFFDF7]/90 px-1.5 text-[9px] font-bold text-[#B07A10] sm:text-[11px]">★ {unit5Stars}/18</span>}
             </button>
@@ -6384,6 +6421,8 @@ function WorldMap({ stars, startAt, onEnterUnit, bar, tint, lockedUnits = DEFAUL
           <AvatarFigure a={avatar} walking={w.walking} facing={w.facing} showPet={false} className="w-full drop-shadow-[0_3px_0_rgba(74,53,37,.35)]" />
         </div>
       </div>
+      </div>
+      <div className="mt-1 text-center text-[11px] font-bold text-[#A08A73] sm:hidden">{L("← Vuốt ngang xem bản đồ →", "← Swipe to see the whole map →")}</div>
       <div className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-1 text-xs font-bold text-[#8A6D52]">
         <span>{L("Bấm vào một Unit đang mở để đi tới Bản đồ khu vực.", "Tap an open Unit to walk to its area map.")}</span>
         <span className="inline-flex items-center gap-1"><Icon name="lock" size={12} strokeWidth={2} /> {L("Giáo viên đang khóa", "Locked by your teacher")}</span>
@@ -6551,7 +6590,7 @@ export default function App() {
     LS.set("wh_view_all", v);
     setViewAllPref(v);
   };
-  const canUseDemoButton = role === "teacher" || pinUnlocked;
+  const canUseDemoButton = role === "teacher" || pinUnlocked || isDemoMode;
   const demoAccess = useMemo(() => ({ canUseDemoButton, isStudent: role === "student" }), [canUseDemoButton, role]);
 
   /* ---- Tải tiến trình ---- */
@@ -6564,7 +6603,7 @@ export default function App() {
       className: local?.profile?.class_name || user.className || "",
       fullName: local?.unit5?.profile?.name || "",
       bossAudioPath: local?.bossAudioPath || null,
-      coins: local?.coins ?? STARTING_COINS,
+      coins: user.mode === "demo" ? Math.max(local?.coins ?? 0, DEMO_COINS) : local?.coins ?? STARTING_COINS,
       avatar: normAvatar(local?.avatar),
       owned: local?.owned || [],
       decor: local?.decor || {},
@@ -6920,6 +6959,30 @@ export default function App() {
   const setWall = (id) => update({ unit5: { ...progress.unit5, wall: id } });
   const setGardenLight = (id) => update({ unit5: { ...progress.unit5, gardenLight: id } });
 
+  /* Demo: Skip câu = giả lập nói chuẩn cho câu đang hiện rồi bấm nút đi tiếp; Skip Level = sang Level kế tiếp */
+  const lessonRef = useRef(null);
+  const demoSkipQuestion = () => {
+    if (!canUseDemoButton) return;
+    DemoSkip.speakers.forEach((f) => f());
+    setTimeout(() => {
+      const root = lessonRef.current;
+      if (!root) return;
+      const re = /^(Tiếp tục|Next|Tiếp|Kiểm tra|Check|Hoàn thành|Finish|Xong|Done|Nộp|Submit)/i;
+      const btns = [...root.querySelectorAll("button")].filter((b) => !b.disabled && b.offsetParent !== null && re.test(b.innerText.replace(/[▶⏭✓]/g, "").trim()));
+      if (btns.length) btns[btns.length - 1].click();
+      else sfx("tap");
+    }, 350);
+  };
+  const demoSkipLevel = () => {
+    if (!canUseDemoButton || !active) return;
+    sfx("page");
+    if (active >= 6) {
+      setActive(null);
+      return;
+    }
+    setActive(active + 1);
+    window.scrollTo({ top: 0, behavior: "smooth" });
+  };
   const completeRound = async (n, starsOrScore, extra = {}) => {
     const st = n === 6 ? starsOrScore : scoreToStars(starsOrScore);
     const prevBest = stars[n] || 0;
@@ -7299,7 +7362,20 @@ export default function App() {
                 {t("handbook")}
               </Btn>
             </div>
-            <ActiveRound key={active} onFinish={(scoreOrStars, extra) => completeRound(active, scoreOrStars, extra)} />
+            {canUseDemoButton && (
+              <div className="mb-3 flex flex-wrap items-center gap-2 rounded-2xl border border-dashed border-[#E0C9A6] bg-[#FFF8EA] px-3 py-2 text-xs font-bold text-[#8A6D52]">
+                <span className="mr-auto">{L("Công cụ Demo (học sinh không thấy)", "Demo tools (hidden for students)")}</span>
+                <Btn small tone="cream" onClick={demoSkipQuestion}>
+                  ⏭ {L("Skip câu", "Skip question")}
+                </Btn>
+                <Btn small tone="cream" onClick={demoSkipLevel}>
+                  ⏩ {L("Skip Level", "Skip Level")}
+                </Btn>
+              </div>
+            )}
+            <div ref={lessonRef}>
+              <ActiveRound key={active} onFinish={(scoreOrStars, extra) => completeRound(active, scoreOrStars, extra)} />
+            </div>
           </Panel>
         ) : (
           /* NGÔI NHÀ: 5 icon phòng · phòng đang xem · thẻ "Tiếp theo" */
@@ -7412,7 +7488,7 @@ export default function App() {
                             <div className="text-sm font-bold text-[#8A6D52]">{L(`Mở phòng này với ${room.price} xu để trang trí theo ý con.`, `Open this room for ${room.price} coins and decorate it your way.`)}</div>
                             <div className="mt-3 flex flex-wrap justify-center gap-2">
                               <Btn small tone="cream" onClick={() => setRoomId("explore")}>
-                                {L("Về Phòng Thám Hiểm", "Back to Explorer Room")}
+                                {L("Về Phòng Ngủ", "Back to Bedroom")}
                               </Btn>
                               <Btn small tone="brown" disabled={(progress.coins ?? 0) < room.price} onClick={() => unlockRoom(room)}>
                                 {L(`Mở phòng · ${room.price} xu`, `Open · ${room.price} coins`)}
@@ -7426,27 +7502,13 @@ export default function App() {
                   </Panel>
                   {room.id === "explore" && (
                     <div className="space-y-3">
-                      {/* 1 thẻ gọn: vật phẩm tiếp theo + tiến độ (chữ thường, không phải nút) */}
                       <div className="rounded-2xl border border-[#E3D2BC] bg-[#FFFDF7] p-3">
-                        <div className="text-xs font-bold uppercase tracking-wide text-[#8A6D52]">{L("Tiếp theo", "Next")}</div>
-                        {nextR ? (
-                          <div className="mt-1 flex items-center gap-3">
-                            <img src={nextR.sticker} alt="" className="h-12 w-12 object-contain" />
-                            <div className="min-w-0 leading-tight">
-                              <div className="font-extrabold">
-                                {nextR.id}. {L(nextR.item, nextR.itemEn)}
-                              </div>
-                              <div className="truncate text-xs font-bold text-[#8A6D52]">{L(nextR.levelVi, nextR.level)}</div>
-                            </div>
-                          </div>
-                        ) : (
-                          <div className="mt-1 font-extrabold">{L("Con đã mở đủ 6 vật phẩm!", "All 6 items unlocked!")}</div>
-                        )}
-                        <div className="mt-3 text-sm font-bold">{L(`Đã mở ${nOpen}/6 vật phẩm`, `${nOpen}/6 items unlocked`)}</div>
-                        <div className="mt-1 h-1.5 w-full overflow-hidden rounded-full bg-[#EFE3D3]">
-                          <div className="h-full rounded-full bg-[#C98A5A] transition-all" style={{ width: `${(nOpen / 6) * 100}%` }} />
-                        </div>
-                        <div className="mt-2 text-xs font-bold text-[#8A6D52]">{t("passHint", { n: UNIT5_META.passStars }).replace(/^⭐\s*/, "")}</div>
+                        <div className="text-xs font-bold uppercase tracking-wide text-[#8A6D52]">{L("Luyện nói ở đâu?", "Where do I practise?")}</div>
+                        <div className="mt-1 text-sm font-bold leading-snug">{L("Phòng Ngủ để nghỉ ngơi, trang trí, thay đồ và chơi với thú cưng. Mọi nhiệm vụ luyện nói nằm ở Bản đồ khu vực Unit 5.", "Your Bedroom is for resting, decorating, dressing up and playing with pets. All speaking missions are on the Unit 5 area map.")}</div>
+                        <Btn small tone="brown" className="mt-2 w-full" onClick={() => goOutside("unit5")}>
+                          {L("Tới Bản đồ khu vực", "Open the area map")}
+                        </Btn>
+                        <div className="mt-2 text-xs font-bold text-[#8A6D52]">{L(`Đồ vật đã nhận: ${nOpen}/6`, `Items earned: ${nOpen}/6`)}</div>
                       </div>
                     </div>
                   )}

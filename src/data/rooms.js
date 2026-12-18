@@ -7,7 +7,7 @@ export const ROOM_DEFS = [
   { id: "living", vi: "Phòng Khách", en: "Living Room", price: 120, icon: "🛋️", bg: "/rooms/living.png", wallMask: "/rooms/living-wall-mask.png" },
   { id: "study", vi: "Phòng Học", en: "Study Room", price: 150, icon: "📚", bg: "/rooms/study.png", wallMask: "/rooms/study-wall-mask.png" },
   { id: "kitchen", vi: "Nhà Bếp", en: "Kitchen", price: 200, icon: "🍳", bg: "/rooms/kitchen.png", wallMask: "/rooms/kitchen-wall-mask.png" },
-  { id: "explore", vi: "Phòng Thám Hiểm", en: "Explorer Room", price: 0, icon: "🧭", bg: "/room-bg.png", wallMask: "/room-wall-mask.png" },
+  { id: "explore", vi: "Phòng Ngủ", en: "Bedroom", price: 0, icon: "🧭", bg: "/room-bg.png", wallMask: "/room-wall-mask.png" },
   /* Vườn là ngoài trời: không tô màu tường, thay bằng 3 kiểu ánh sáng */
   { id: "garden", vi: "Vườn Cây", en: "Garden", price: 250, icon: "🌳", bg: "/rooms/garden.png", outdoor: true },
 ];

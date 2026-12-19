@@ -33,6 +33,7 @@ import {
 } from "./data/unit5Data.js";
 import { UI_STRINGS, fmtStr } from "./data/uiStrings.js";
 import { PREV_UNIT, UNIT_TITLES, UNIT_REVIEW } from "./data/handbookReview.js";
+import { L3_PROMPTS, L4_PROMPTS, L5_PROMPTS } from "./data/openSpeaking.js";
 import { LEVEL_TEACHER, SCREEN_TEACHER, TEACHER_INTRO } from "./data/teachers.js";
 import { REGION_MAP_IMG, REGION_PLACES, REGION_TRAIL, LEVELS, LEVEL_OF_PLACE } from "./data/levels.js";
 import { speakVoice, stopVoice } from "./utils/voice.js";
@@ -2478,11 +2479,12 @@ function coachTip(step, skill, tr) {
   return tr(`coach_${skill}`);
 }
 
-function AdventureSequence({ steps: rawSteps, onFinish, teacher: levelTeacher, level }) {
+function AdventureSequence({ steps: rawSteps, onFinish, teacher: levelTeacher, level, noFill = false }) {
   const avatar = useContext(AvatarCtx);
   const [plan] = useState(() => {
     const N = ROUND_QUESTION_COUNT;
     const idx = rawSteps.map((_, k) => k);
+    if (noFill) return idx.map((k) => ({ src: k }));
     if (idx.length >= N) {
       const keep = idx.filter((k) => rawSteps[k].keep);
       const rest = shuffle(idx.filter((k) => !rawSteps[k].keep)).slice(0, Math.max(0, N - keep.length));
@@ -3471,6 +3473,152 @@ function ModelTalkPlayer({ text, active = true, onClose }) {
   );
 }
 
+/* THẺ TỰ NÓI (Level 3–5): chỉ có tình huống + từ khóa; câu mẫu chỉ hiện sau khi nói. Chấm bằng checklist trên transcript. */
+function OpenSpeak({ pr, onDone }) {
+  const mic = useSpeechRecorder();
+  const { canUseDemoButton } = useDemoAccess();
+  const { L } = useLang();
+  const coach = useContext(CoachCtx);
+  const audioRef = useRef(null);
+  const [said, setSaid] = useState(null);
+  const [demoRun, setDemoRun] = useState(false);
+  const [showFrame, setShowFrame] = useState(false);
+  const [best, setBest] = useState(null);
+  const [tries, setTries] = useState(0);
+  const evalChecks = (txt) =>
+    pr.checks.map((c) => (c.minWords ? (txt || "").trim().split(/\s+/).filter(Boolean).length >= c.minWords : c.re.test(txt || "")));
+  const met = said == null ? pr.checks.map(() => false) : evalChecks(said);
+  const grade = (txt, demo = false) => {
+    if (demo && !canUseDemoButton) return;
+    const r = evalChecks(txt);
+    const sc = r.filter(Boolean).length / r.length;
+    setSaid(txt || "");
+    setDemoRun(demo);
+    setBest((b) => Math.max(b ?? 0, sc));
+    setTries((x) => x + 1);
+    sfx(sc >= 0.75 ? "good" : "bad");
+    coach.log && coach.log({ type: "speech", target: pr.model, said: txt, score: sc, bad: [], red: [] });
+  };
+  const gradeRef = useRef(grade);
+  gradeRef.current = grade;
+  useEffect(() => {
+    if (!canUseDemoButton) return;
+    const f = () => gradeRef.current(pr.model, true);
+    DemoSkip.speakers.add(f);
+    return () => DemoSkip.speakers.delete(f);
+  }, [canUseDemoButton, pr.model]);
+  useEffect(() => {
+    if (!canUseDemoButton && demoRun) {
+      setSaid(null);
+      setDemoRun(false);
+    }
+  }, [canUseDemoButton, demoRun]);
+  const toggleMic = () => {
+    if (mic.listening) {
+      mic.stop();
+      return;
+    }
+    mic.start({ continuous: !!pr.long, onDone: ({ text }) => grade(text) });
+  };
+  const nWords = said ? said.trim().split(/\s+/).filter(Boolean).length : 0;
+  return (
+    <div className="space-y-3">
+      <div className="rounded-[22px] border border-dashed border-[#D9C4A8] bg-[#FFFBF2] p-4">
+        <div className="mb-1 text-xs font-black uppercase tracking-wide text-[#9A7B5E]">{L("Tự nói · không có đáp án sẵn", "Speak on your own · no answers shown")}</div>
+        <div className="font-title text-xl font-extrabold leading-snug">📍 {L(pr.place.vi, pr.place.en)}</div>
+        {pr.partner && (
+          <div className="mt-2 inline-flex items-center gap-2 rounded-2xl border border-[#D9C4A8] bg-white px-3 py-1.5 font-bold">
+            💬 “{pr.partner}”
+            <button type="button" onClick={() => speak(pr.partner)} className="rounded-full px-1 text-sm" aria-label="Listen">🔊</button>
+          </div>
+        )}
+        {pr.task && <div className="mt-2 font-bold text-[#5C4633]">{L(pr.task.vi, pr.task.en)}</div>}
+        <div className="mt-2 flex flex-wrap gap-1.5">
+          {pr.badges.map((b) => (
+            <span key={b} className="rounded-full border border-[#D9C4A8] bg-[#F5E6D3] px-2.5 py-0.5 text-sm font-black">{b}</span>
+          ))}
+        </div>
+        <div className="mt-2">
+          {showFrame ? (
+            <span className="rounded-xl bg-[#FFF4DE] px-2 py-1 font-mono text-sm font-bold text-[#8A6D52]">{pr.frame}</span>
+          ) : (
+            <Btn small tone="cream" onClick={() => setShowFrame(true)}>💡 {L("Gợi ý khung", "Sentence frame")}</Btn>
+          )}
+        </div>
+
+        <div className="mt-3 flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            data-tour="mic-btn"
+            onClick={toggleMic}
+            className={`sketch-sm inline-flex min-h-[52px] items-center gap-2 rounded-full border border-[#D9C4A8] px-5 text-base font-black transition active:translate-y-[2px] ${mic.listening ? "wh-pulse bg-[#E86A92] text-white" : "bg-[#FBD3DF] text-[#7A2A44] hover:bg-[#F8C2D3]"}`}
+          >
+            {mic.listening ? <>⏹ <T en="Listening… tap to stop" vi="Đang nghe – bấm để dừng" /></> : <>🎤 <T en="Tap & speak" vi="Bấm và nói" /></>}
+          </button>
+          {mic.listening && (
+            <span className="h-2.5 w-24 overflow-hidden rounded-full bg-[#EFE3D3]">
+              <span className="block h-full rounded-full bg-[#3E9E6B] transition-[width] duration-75" style={{ width: `${Math.round(mic.level * 100)}%` }} />
+            </span>
+          )}
+          <Btn small tone="green" disabled={!mic.audioUrl || mic.listening} onClick={() => playRecording(mic.audioUrl, audioRef)}>
+            ▶ <T en="Play my voice" vi="Nghe lại giọng bạn" />
+          </Btn>
+          {canUseDemoButton && (
+            <>
+              <Btn small tone="gold" onClick={() => grade(pr.model, true)}>✨ <T en="Mock Perfect" vi="Giả lập nói chuẩn" /></Btn>
+              <Btn small tone="cream" onClick={() => grade(mockErrorText(pr.model).split(" ").slice(0, -2).join(" "), true)}><T en="Mock Errors" vi="Giả lập có lỗi" /></Btn>
+            </>
+          )}
+        </div>
+        <BrowserNotice />
+        {mic.audioUrl && <audio ref={audioRef} src={mic.audioUrl} className="hidden" />}
+        {(mic.listening || mic.live) && (
+          <div className="mt-3 rounded-xl border-2 border-[#E5D3BC] bg-white px-3 py-2 text-[15px] font-bold">
+            <span className="text-[#9A7B5E]">{L("Bạn đang nói: ", "You are saying: ")}</span>
+            {mic.live || <span className="italic text-[#B9A38B]">…</span>}
+          </div>
+        )}
+        {(mic.error || mic.errCode) && (
+          <div className="mt-2 rounded-xl bg-[#FCE1E0] px-3 py-2 text-sm font-bold text-[#A33A35]">
+            {mic.error ? L(mic.error, MIC_ERR_EN[mic.error] || "Microphone problem – please use Chrome or Edge and allow the microphone.") : null}
+            {mic.errCode && <span className="ml-1 font-mono text-xs opacity-80">[{L("Lỗi", "Error")}: {mic.errCode}]</span>}
+          </div>
+        )}
+        <MicDiag mic={mic} />
+
+        {/* Checklist tiêu chí: sáng xanh khi đạt */}
+        <div className="mt-3 flex flex-wrap gap-1.5">
+          {pr.checks.map((c, k) => (
+            <span key={k} className={`rounded-full border px-2.5 py-1 text-sm font-black transition ${met[k] ? "border-[#2E8A57] bg-[#DDF2E3] text-[#24553A]" : "border-[#D9C4A8] bg-white text-[#9A8B7A]"}`}>
+              {met[k] ? "✓" : "○"} {L(c.vi, c.en)}
+            </span>
+          ))}
+          {pr.long && said != null && <span className="rounded-full border border-[#D9C4A8] bg-white px-2.5 py-1 text-sm font-black text-[#8A6D52]">{nWords} {L("từ", "words")}</span>}
+        </div>
+
+        {said != null && (
+          <div className="wh-pop mt-3 space-y-2 rounded-xl border border-[#D9C4A8] bg-white p-3">
+            <CoachLine
+              teacher={coach.teacher || "bobo"}
+              good={met.every(Boolean)}
+              text={!said.trim() ? L("Chưa nghe rõ tiếng bạn — kiểm tra micro rồi thử lại nhé!", "I couldn't hear you yet — check your mic and try again!") : met.every(Boolean) ? L("Tuyệt vời! Bạn đã nói đủ mọi ý.", "Excellent! You covered every point.") : L("Oops! Try again? Thêm các ý còn xám nhé.", "Oops! Try again? Add the points still in grey.")}
+            />
+            <div className="text-sm font-bold"><span className="text-[#9A7B5E]">{L("Máy nghe được: ", "I heard: ")}</span>“{said || "…"}”</div>
+            <div className="rounded-xl bg-[#F3F9FE] px-3 py-2 text-sm font-bold">
+              <span className="text-[#3C6E91]">{L("Câu mẫu tham khảo: ", "Model answer: ")}</span>
+              {pr.model}
+              <button type="button" onClick={() => speak(pr.model)} className="ml-2 rounded-full border border-[#BFD7EA] bg-white px-2 text-xs font-black">🔊 Listen</button>
+            </div>
+          </div>
+        )}
+      </div>
+      <div className="flex justify-end">
+        <SpeakNext best={best} tries={tries} onClick={() => onDone(best ?? 0)} />
+      </div>
+    </div>
+  );
+}
+
 function MicDiag({ mic }) {
   if (!mic.diag) return null;
   return (
@@ -3707,17 +3855,17 @@ function Round2({ onFinish }) {
    13. VÒNG 3 – Bàn học & Sổ tay: Grammar Lab (10 câu)
    --------------------------------------------------------------------------- */
 function Round3({ onFinish }) {
-  const steps = round3.questions.map((q) => ({
-    section: "Grammar Lab",
-    sectionEn: "Grammar Lab",
-    skill: "grammar",
-    opts: q.options,
-    label: q.q,
-    render: (done) => (
-      <McqSpeak prompt={q.q} options={q.options} answer={q.answer} explanation={q.explanation} sentence={q.q.replace(/_{3,}/, q.answer)} tip={q.pronunciationTip} onDone={done} />
-    ),
+  const steps = L3_PROMPTS.map((pr, k) => ({
+    section: `Tự nói ${k + 1}/${L3_PROMPTS.length}`,
+    sectionEn: `Speak ${k + 1}/${L3_PROMPTS.length}`,
+    skill: "comm",
+    label: pr.place.en,
+    vi: pr.place.vi,
+    en: pr.place.en,
+    badges: pr.badges.join(" "),
+    render: (done) => <OpenSpeak key={k} pr={pr} onDone={done} />,
   }));
-  return <AdventureSequence steps={steps} teacher={round3.teacher} level={3} onFinish={onFinish} />;
+  return <AdventureSequence steps={steps} teacher={round3.teacher} level={3} noFill onFinish={onFinish} />;
 }
 
 /* ---------------------------------------------------------------------------
@@ -3819,11 +3967,17 @@ function DialogueTurn({ d, onDone }) {
 }
 
 function Round4({ onFinish }) {
-  const steps = [
-    ...round4.dialogue.map((d, k) => ({ section: `Hội thoại lượt ${k + 1}/4`, sectionEn: `Conversation turn ${k + 1}/4`, skill: "comm", label: d.partner, render: (done) => <DialogueTurn d={d} onDone={done} /> })),
-    { section: "Xếp đồ vào ba lô", sectionEn: "Pack the backpack", skill: "vocab", label: "Packing", weight: 1.5, render: (done) => <PackingStep onDone={done} /> },
-  ];
-  return <AdventureSequence steps={steps} teacher={round4.teacher} level={4} onFinish={onFinish} />;
+  const steps = L4_PROMPTS.map((pr, k) => ({
+    section: `Hội thoại mở ${k + 1}/${L4_PROMPTS.length}`,
+    sectionEn: `Open chat ${k + 1}/${L4_PROMPTS.length}`,
+    skill: "comm",
+    label: pr.place.en,
+    vi: pr.place.vi,
+    en: pr.place.en,
+    badges: pr.badges.join(" "),
+    render: (done) => <OpenSpeak key={k} pr={pr} onDone={done} />,
+  }));
+  return <AdventureSequence steps={steps} teacher={round4.teacher} level={4} noFill onFinish={onFinish} />;
 }
 
 /* ---------------------------------------------------------------------------
@@ -3844,42 +3998,17 @@ function InfoCardHaLong() {
   );
 }
 function Round5({ onFinish }) {
-  const m1 = round5.mission1;
-  const m2 = round5.mission2;
-  const steps = [
-    ...m1.situations.map((s) => ({
-      section: "Nhiệm vụ 1 · Himalayas",
-      sectionEn: "Mission 1 · Himalayas",
-      skill: "grammar",
-      opts: s.options,
-      label: s.q,
-      render: (done) => (
-        <McqSpeak
-          prompt={s.q}
-          options={s.options}
-          answer={s.answer}
-          explanation={s.explanation}
-          sentence={s.q.replace(/_{3,}/, s.answer)}
-          tip={s.pronunciationTip}
-          onDone={done}
-          header={
-            <div className="rounded-2xl bg-[#FCEBD5] px-3 py-2 font-bold">
-              <span className="font-title text-lg">“{s.situation}”</span> <SubVi text={s.situationVi} /> – <T en="What advice do you give Nam?" vi="Bạn sẽ khuyên Nam thế nào?" />
-            </div>
-          }
-        />
-      ),
-    })),
-    ...m2.lines.map((l, k) => ({
-      section: `Nhiệm vụ 2 · Hướng dẫn viên ${k + 1}/4`,
-      sectionEn: `Mission 2 · Tour guide ${k + 1}/4`,
-      skill: "comm",
-      label: l.text,
-      weight: 1.2,
-      render: (done) => <SpeakStep target={l.text} vi={l.vi} tip={l.pronunciationTip} label={<T en="Give the visitors a tour" vi="Thuyết minh cho du khách" />} onDone={done} header={<InfoCardHaLong />} />,
-    })),
-  ];
-  return <AdventureSequence steps={steps} teacher={round5.teacher} level={5} onFinish={onFinish} />;
+  const steps = L5_PROMPTS.map((pr, k) => ({
+    section: `Hướng dẫn viên ${k + 1}/${L5_PROMPTS.length}`,
+    sectionEn: `Tour guide ${k + 1}/${L5_PROMPTS.length}`,
+    skill: "comm",
+    label: pr.place.en,
+    vi: pr.place.vi,
+    en: pr.place.en,
+    badges: pr.badges.join(" "),
+    render: (done) => <OpenSpeak key={k} pr={pr} onDone={done} />,
+  }));
+  return <AdventureSequence steps={steps} teacher={round5.teacher} level={5} noFill onFinish={onFinish} />;
 }
 
 /* ---------------------------------------------------------------------------

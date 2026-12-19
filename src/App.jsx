@@ -765,8 +765,21 @@ const MIC_ERR = {
   capture: "Không tìm thấy micro. Hãy cắm/bật micro rồi thử lại.",
   silent: "Micro không thu được tiếng nào. Có thể Chrome đang chọn sai micro: bấm biểu tượng micro/ổ khóa trên thanh địa chỉ → chọn đúng micro của máy, hoặc vào chrome://settings/content/microphone.",
   ios: "Trên iPhone/iPad hãy mở bằng Safari, và kiểm tra đã bật Đọc chính tả (Dictation) trong Cài đặt > Bàn phím nếu máy không nghe. Bạn vẫn được ghi âm để bấm Nghe lại.",
+  notext: "Máy đã ghi được giọng bạn nhưng chưa nhận ra chữ. Bấm “Nghe lại giọng bạn” để kiểm tra, rồi nói chậm, rõ và gần micro hơn nhé.",
   nospeech: "Chưa nghe thấy giọng bạn. Hãy bấm micro, chờ 1 giây rồi đọc to, rõ và gần micro hơn nhé.",
 };
+/* Gộp từ lặp liền nhau do bộ nhận dạng trả về ("you you must" → "you must"), giữ nguyên chữ hoa/dấu câu */
+function dedupeSpoken(t) {
+  const out = [];
+  for (const w of String(t || "").trim().split(/\s+/).filter(Boolean)) {
+    const k = w.toLowerCase().replace(/[^a-z0-9']/g, "");
+    const prev = out.length ? out[out.length - 1].toLowerCase().replace(/[^a-z0-9']/g, "") : null;
+    if (k && k === prev) continue;
+    out.push(w);
+  }
+  return out.join(" ");
+}
+
 function useSpeechRecorder() {
   const [listening, setListening] = useState(false);
   const [live, setLive] = useState("");
@@ -776,6 +789,7 @@ function useSpeechRecorder() {
   const [diag, setDiag] = useState(""); // các mốc: gum · live · rec · start · audio · sound · speech · result · end · err:…
   const [level, setLevel] = useState(0); // mức âm lượng micro 0..1
   const [info, setInfo] = useState(""); // label · peak · ctx · size (chẩn đoán)
+  const [ready, setReady] = useState(false); // true khi bộ nhận dạng đã thật sự bắt đầu nghe (onstart)
   const s = useRef({ active: false });
   const urlRef = useRef(null);
 
@@ -837,11 +851,14 @@ function useSpeechRecorder() {
     setAudioUrl(url);
     setInfo(`label: ${st.label || "?"} · peak: ${(st.peak || 0).toFixed(3)} · ctx: ${ctxState} · size: ${blob ? blob.size : 0} · srErr: ${st.srErr || "none"} · mediaErr: ${st.mediaErr || (st.media ? "none" : "no-recorder")}`);
     setListening(false);
+    setReady(false);
     setLevel(0);
     Ambient.setDuck(false);
-    const text = `${st.final || ""} ${st.interim || ""}`.trim();
+    // nếu chưa có kết quả "final" thì dùng luôn phần chữ tạm (interim) cuối cùng
+    const text = dedupeSpoken(`${st.final || ""} ${st.interim || ""}`);
     if (!text) {
       if (NO_SR_SERVICE) fail("browser", MIC_ERR.browser);
+      else if (blob && blob.size > 0 && st.peak >= 0.04) fail("no-transcript", MIC_ERR.notext);
       else if (st.stream && ctxState === "running" && st.peak < 0.04) fail("silent", MIC_ERR.silent);
       else if (st.rec) fail("no-speech", MIC_ERR.nospeech);
     }
@@ -867,9 +884,19 @@ function useSpeechRecorder() {
       setDiag("");
       setInfo("");
       setLevel(0);
+      setReady(false);
       setListening(true);
-      sfx("mic");
       Ambient.setDuck(true);
+      // tiếng "bíp" + chữ "Đang nghe…" chỉ bật khi bộ nhận dạng đã thật sự nghe (onstart), để không mất chữ đầu
+      const markReady = () => {
+        if (st.readyOn || !st.active) return;
+        st.readyOn = true;
+        setReady(true);
+        sfx("mic");
+      };
+      st.readyOn = false;
+      st.markReady = markReady;
+      setTimeout(markReady, 1500); // trình duyệt không báo onstart: vẫn báo sau 1,5 s
 
       // Android: Chrome không cho mở micro song song với nhận dạng (bộ nhận dạng sẽ không nghe thấy gì) → chỉ nhận dạng
       const androidSR = IS_ANDROID && SR;
@@ -946,15 +973,19 @@ function useSpeechRecorder() {
         const rec = new SR();
         rec.lang = "en-US";
         rec.interimResults = true;
-        rec.continuous = true; // không tự ngắt khi bạn ngập ngừng; dừng bằng nút hoặc tự dừng khi im lặng
+        // Android Chrome: chế độ continuous hay lặp lại cả câu → nghe từng câu rồi tự bật lại; máy khác: nghe liên tục
+        rec.continuous = !IS_ANDROID;
         try {
           rec.maxAlternatives = 5; // giữ phương án chính results[i][0]; các phương án khác chỉ dùng khi chấm tiêu chí
         } catch {}
         const armSilence = () => {
           clearTimeout(st.silenceT);
-          if (!st.wantContinuous) st.silenceT = setTimeout(() => st.active && finish(), 1800);
+          if (!st.wantContinuous) st.silenceT = setTimeout(() => st.active && finish(), 2500); // cho học sinh ngập ngừng lâu hơn
         };
-        rec.onstart = () => note("start");
+        rec.onstart = () => {
+          note("start");
+          markReady();
+        };
         rec.onaudiostart = () => note("audio");
         rec.onsoundstart = () => note("sound");
         rec.onspeechstart = () => note("speech");
@@ -967,6 +998,9 @@ function useSpeechRecorder() {
             // CHỈ lấy phương án chính results[i][0] – không duyệt alternatives
             const t = e.results[i][0].transcript;
             if (e.results[i].isFinal) {
+              // bỏ đoạn final trùng hệt đoạn trước (Chrome mobile hay trả lặp)
+              const last = st.segs.length ? st.segs[st.segs.length - 1].text : "";
+              if (last && last.trim().toLowerCase() === t.trim().toLowerCase()) continue;
               fin += `${t} `;
               st.segs.push({ text: t, conf: e.results[i][0].confidence });
               const alts = [];
@@ -976,7 +1010,7 @@ function useSpeechRecorder() {
           }
           if (fin) st.final = `${st.final} ${fin}`.trim();
           st.interim = inter;
-          const txt = `${st.final} ${inter}`.trim();
+          const txt = dedupeSpoken(`${st.final} ${inter}`);
           setLive(txt);
           st.onText && st.onText(txt);
           armSilence();
@@ -1115,7 +1149,7 @@ function useSpeechRecorder() {
     if (!listening) setPaused(false);
   }, [listening]);
 
-  return { listening, live, audioUrl, error, errCode, diag, info, level, start, stop: finish, setAudioUrl, paused, pause, resume };
+  return { listening, ready, live, audioUrl, error, errCode, diag, info, level, start, stop: finish, setAudioUrl, paused, pause, resume };
 }
 
 /* Phát lại bản ghi: báo lỗi phát rõ ràng thay vì im lặng */
@@ -3049,7 +3083,7 @@ function SpeakPractice({ target, speakText, onScore, label, compact = false, vi,
             mic.listening ? "wh-pulse bg-[#E86A92] text-white" : "bg-[#FBD3DF] text-[#7A2A44] hover:bg-[#F8C2D3]"
           }`}
         >
-          {mic.listening ? <>⏹ <T en="Listening… tap to stop" vi="Đang nghe – bấm để dừng" /></> : <>🎤 <T en="Tap & speak" vi="Bấm và nói" /></>}
+          {mic.listening ? (mic.ready ? <>⏹ <T en="Listening… tap to stop" vi="Đang nghe – bấm để dừng" /></> : <>⏳ <T en="Getting ready…" vi="Chuẩn bị…" /></>) : <>🎤 <T en="Tap & speak" vi="Bấm và nói" /></>}
         </button>
         {mic.listening && (
           <span className="flex items-center gap-1.5" title="Mic level">
@@ -3287,7 +3321,7 @@ function QuickFixWord({ f }) {
         <span className="ml-auto flex flex-wrap gap-1.5">
           <Btn small tone="blue" onClick={() => speak(f.word, { rate: 0.7 })}>🐢 {L("Nghe chậm (0.7x)", "Slow (0.7x)")}</Btn>
           <Btn small tone={mic.listening ? "pink" : "cream"} onClick={() => (mic.listening ? mic.stop() : mic.start({ continuous: false, onDone: ({ text }) => grade(text) }))}>
-            🎤 {mic.listening ? L("Đang nghe…", "Listening…") : L("Đọc lại", "Say it again")}
+            🎤 {mic.listening ? (mic.ready ? L("Đang nghe…", "Listening…") : L("Chuẩn bị…", "Getting ready…")) : L("Đọc lại", "Say it again")}
           </Btn>
           {canUseDemoButton && !fixed && <Btn small tone="gold" onClick={() => grade(f.word)}>✨</Btn>}
         </span>
@@ -3582,7 +3616,7 @@ function OpenSpeak({ pr, onDone, example }) {
             onClick={toggleMic}
             className={`sketch-sm inline-flex min-h-[52px] items-center gap-2 rounded-full border border-[#D9C4A8] px-5 text-base font-black transition active:translate-y-[2px] ${mic.listening ? "wh-pulse bg-[#E86A92] text-white" : "bg-[#FBD3DF] text-[#7A2A44] hover:bg-[#F8C2D3]"}`}
           >
-            {mic.listening ? <>⏹ <T en="Listening… tap to stop" vi="Đang nghe – bấm để dừng" /></> : <>🎤 <T en="Tap & speak" vi="Bấm và nói" /></>}
+            {mic.listening ? (mic.ready ? <>⏹ <T en="Listening… tap to stop" vi="Đang nghe – bấm để dừng" /></> : <>⏳ <T en="Getting ready…" vi="Chuẩn bị…" /></>) : <>🎤 <T en="Tap & speak" vi="Bấm và nói" /></>}
           </button>
           {mic.listening && (
             <span className="h-2.5 w-24 overflow-hidden rounded-full bg-[#EFE3D3]">

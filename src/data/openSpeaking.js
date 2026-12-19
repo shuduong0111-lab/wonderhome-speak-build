@@ -1,10 +1,10 @@
 /* Thẻ Tự Nói (speaking production) cho Level 3–5: không đáp án A/B, không lộ câu mẫu trước khi nói.
    checks: tiêu chí chấm trên transcript (regex). model: câu mẫu chỉ hiện SAU khi nói. */
 const R = (vi, en, re) => ({ vi, en, re });
-const MUST = R("must / mustn't", "must / mustn't", /\bmust(n'?t| not)?\b/i);
+const MUST = R("must / mustn't / should", "must / mustn't / should", /\b(must|should)(n'?t| not)?\b/i);
 const MUSTNT = R("mustn't (cấm)", "mustn't (not allowed)", /\bmust ?(n'?t|not)\b/i);
 const MUSTYES = R("must (nên làm)", "must (do it)", /\bmust\b(?! ?(n'?t|not))/i);
-const REASON = R("Lý do: because / so / it is…", "Reason: because / so / it is…", /\b(because|so|it'?s|it is|or you|or)\b/i);
+const REASON = R("Lý do: because / so / it is…", "Reason: because / so / it is…", /\b(because|since|so|as it|it'?s|it is|or you|or)\b/i);
 const words = (n) => ({ vi: `≥ ${n} từ`, en: `≥ ${n} words`, minWords: n });
 
 export const L3_PROMPTS = [
@@ -59,27 +59,67 @@ export function normSpeech(t) {
   return String(t || "")
     .toLowerCase()
     .replace(/[’‘`´]/g, "'")
+    .replace(/(\d{1,2})[:.]00\b/g, "$1") // 9:00 → 9
+    .replace(/(\d)\s*(a\.?m\.?|p\.?m\.?)/g, "$1 $2") // 9am → 9 am
+    .replace(/\bo'? ?clock\b/g, "o'clock")
     .replace(/[^a-z0-9'\s]/g, " ")
     .replace(/\s+/g, " ")
+    .replace(/\b([a-z0-9']+)(?: \1\b)+/g, "$1") // "you you must" → "you must" (Chrome mobile hay lặp từ)
     .trim();
 }
 const CONTRACT = [
   [/\bmustn'?t\b/g, "must not"],
   [/\bcan'?t\b/g, "cannot"],
+  [/\bwon'?t\b/g, "will not"],
+  [/\bshouldn'?t\b/g, "should not"],
   [/\bdon'?t\b/g, "do not"],
   [/\bdoesn'?t\b/g, "does not"],
   [/\bisn'?t\b/g, "is not"],
+  [/\baren'?t\b/g, "are not"],
   [/\bit'?s\b/g, "it is"],
+  [/\bthere'?s\b/g, "there is"],
   [/\blet'?s\b/g, "let us"],
   [/\bi'?d\b/g, "i would"],
 ];
 const expand = (t) => CONTRACT.reduce((x, [re, to]) => x.replace(re, to), t);
 const contract = (t) =>
-  t.replace(/\bmust not\b/g, "mustn't").replace(/\bcan not\b|\bcannot\b/g, "can't").replace(/\bdo not\b/g, "don't").replace(/\bit is\b/g, "it's").replace(/\blet us\b/g, "let's");
-/* Các dạng tương đương của 1 câu: chuẩn hoá, dạng đầy đủ, dạng rút gọn */
+  t
+    .replace(/\bmust not\b/g, "mustn't")
+    .replace(/\bcan not\b|\bcannot\b/g, "can't")
+    .replace(/\bwill not\b/g, "won't")
+    .replace(/\bshould not\b/g, "shouldn't")
+    .replace(/\bdo not\b/g, "don't")
+    .replace(/\bdoes not\b/g, "doesn't")
+    .replace(/\bit is\b/g, "it's")
+    .replace(/\bthere is\b/g, "there's")
+    .replace(/\blet us\b/g, "let's");
+/* Từ ghép SGK viết liền / tách: sun cream ↔ suncream … */
+const COMPOUNDS = [["sun cream", "suncream"], ["back pack", "backpack"], ["sea food", "seafood"], ["sand board", "sandboard"], ["flash light", "flashlight"], ["sleeping bag", "sleepingbag"]];
+const joinForm = (t) => COMPOUNDS.reduce((x, [a, b]) => x.replace(new RegExp(`\\b${a}\\b`, "g"), b), t);
+const splitForm = (t) => COMPOUNDS.reduce((x, [a, b]) => x.replace(new RegExp(`\\b${b}\\b`, "g"), a), t);
+/* Số chữ ↔ số thường (1–12, đủ cho giờ hẹn) */
+const NUM = ["zero", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten", "eleven", "twelve"];
+const digitsForm = (t) => t.replace(new RegExp(`\\b(${NUM.join("|")})\\b`, "g"), (w) => String(NUM.indexOf(w)));
+const wordsForm = (t) => t.replace(/\b(\d{1,2})\b/g, (d) => NUM[+d] || d);
+/* Số ít ↔ số nhiều cho vài danh từ đồ dùng hay gặp */
+const PLURALS = ["plaster", "bottle", "compass", "torch", "boot", "island", "map", "tent"];
+const singularForm = (t) => t.replace(new RegExp(`\\b(${PLURALS.join("|")})(es|s)\\b`, "g"), "$1");
+
+/* Các dạng tương đương của 1 câu: chuẩn hoá, đầy đủ, rút gọn, từ ghép, số, số ít */
 export const speechForms = (t) => {
   const n = normSpeech(t);
-  return [...new Set([n, expand(n), contract(expand(n))])];
+  const full = expand(n);
+  const base = [n, full, contract(full)];
+  const out = new Set();
+  for (const f of base) {
+    for (const g of [f, joinForm(f), splitForm(f)]) {
+      out.add(g);
+      out.add(digitsForm(g));
+      out.add(wordsForm(g));
+      out.add(singularForm(g));
+    }
+  }
+  return [...out];
 };
 
 /* Lỗi nhận diện hay gặp – CHỈ dùng khi câu đang kỳ vọng "mustn't" */

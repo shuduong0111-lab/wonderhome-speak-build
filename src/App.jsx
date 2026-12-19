@@ -5,6 +5,7 @@
    ============================================================================ */
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
 import { createClient } from "@supabase/supabase-js";
+import Unit4Preview from "./Unit4Preview.jsx";
 import SpotlightTour from "./SpotlightTour.jsx";
 import {
   UNIT5_META,
@@ -6976,7 +6977,7 @@ function WorldHomeIcon() {
 }
 const WORLD_UNITS = [
   { n: 3, en: "My Friends", vi: "Bạn bè của em", icon: "🧑‍🤝‍🧑", x: 22, y: 70 },
-  { n: 4, en: "My Neighbourhood", vi: "Khu phố của em", icon: "🏘️", x: 38, y: 70 },
+  { n: 4, en: "My Neighbourhood", vi: "Khu phố của em", icon: "🏘️", x: 38, y: 70, area: "unit4preview" },
   { n: 5, en: "Natural Wonders of Viet Nam", vi: "Kỳ quan thiên nhiên Việt Nam", icon: "🏞️", x: 55, y: 66, area: "unit5" },
   { n: 6, en: "Our Tet Holiday", vi: "Tết của chúng mình", icon: "🧧", x: 72, y: 70 },
   { n: 7, en: "Television", vi: "Truyền hình", icon: "📺", x: 89, y: 66 },
@@ -8041,6 +8042,8 @@ export default function App() {
         {/* Đi dạo phố & kỳ quan */}
         {outside === "world" && !ActiveRound ? (
           <WorldMap stars={stars} startAt={progress.region} tint={sunOf(day).tint} bar={dayBar} lockedUnits={lockedUnits} teacherView={viewAll || isTeacher || pinUnlocked || user.id === TEACHER_VIEW_ID} onEnterUnit={(area) => goOutside(area)} />
+        ) : outside === "unit4preview" && !ActiveRound ? (
+          <Unit4Preview L={L} onBack={() => goOutside("world")} onPlayUnit5={() => goOutside("unit5")} />
         ) : outside === "unit5" && !ActiveRound ? (
           <AreaMap stars={stars} allOpen={viewAll} levelUnlocked={unlocked} onOpenLevel={startDirect} onWorld={() => goOutside("world")} onVisit={visitPlace} bar={dayBar} tint={sunOf(day).tint} />
         ) : walkOpen && !ActiveRound ? (

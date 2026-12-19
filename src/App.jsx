@@ -33,7 +33,7 @@ import {
 } from "./data/unit5Data.js";
 import { UI_STRINGS, fmtStr } from "./data/uiStrings.js";
 import { PREV_UNIT, UNIT_TITLES, UNIT_REVIEW } from "./data/handbookReview.js";
-import { L3_PROMPTS, L4_PROMPTS, L5_PROMPTS } from "./data/openSpeaking.js";
+import { L3_PROMPTS, L4_PROMPTS, L5_PROMPTS, OPEN_EXAMPLES } from "./data/openSpeaking.js";
 import { LEVEL_TEACHER, SCREEN_TEACHER, TEACHER_INTRO } from "./data/teachers.js";
 import { REGION_MAP_IMG, REGION_PLACES, REGION_TRAIL, LEVELS, LEVEL_OF_PLACE } from "./data/levels.js";
 import { speakVoice, stopVoice } from "./utils/voice.js";
@@ -3474,7 +3474,7 @@ function ModelTalkPlayer({ text, active = true, onClose }) {
 }
 
 /* THẺ TỰ NÓI (Level 3–5): chỉ có tình huống + từ khóa; câu mẫu chỉ hiện sau khi nói. Chấm bằng checklist trên transcript. */
-function OpenSpeak({ pr, onDone }) {
+function OpenSpeak({ pr, onDone, example }) {
   const mic = useSpeechRecorder();
   const { canUseDemoButton } = useDemoAccess();
   const { L } = useLang();
@@ -3524,6 +3524,20 @@ function OpenSpeak({ pr, onDone }) {
   return (
     <div className="space-y-3">
       <div className="rounded-[22px] border border-dashed border-[#D9C4A8] bg-[#FFFBF2] p-4">
+        {example && (
+          <div className="mb-3 rounded-2xl border border-[#BFD7EA] bg-[#F3F9FE] p-3">
+            <div className="text-xs font-black uppercase tracking-wide text-[#3C6E91]">👀 {L("Ví dụ mẫu – xem cách làm", "Example – how it works")}</div>
+            <div className="mt-1 flex flex-wrap items-center gap-1.5">
+              {example.badges.map((b) => (
+                <span key={b} className="rounded-full border border-[#BFD7EA] bg-white px-2.5 py-0.5 text-sm font-black">{b}</span>
+              ))}
+              <span className="font-black text-[#3C6E91]">→</span>
+              <span className="font-bold">“{example.answer}”</span>
+              <button type="button" onClick={() => speak(example.answer)} className="rounded-full border border-[#BFD7EA] bg-white px-2 text-xs font-black">🔊</button>
+            </div>
+            <div className="mt-1 text-xs font-bold leading-snug text-[#5C7A92]">{L(example.note.vi, example.note.en)}</div>
+          </div>
+        )}
         <div className="mb-1 text-xs font-black uppercase tracking-wide text-[#9A7B5E]">{L("Tự nói · không có đáp án sẵn", "Speak on your own · no answers shown")}</div>
         <div className="font-title text-xl font-extrabold leading-snug">📍 {L(pr.place.vi, pr.place.en)}</div>
         {pr.partner && (
@@ -3863,7 +3877,7 @@ function Round3({ onFinish }) {
     vi: pr.place.vi,
     en: pr.place.en,
     badges: pr.badges.join(" "),
-    render: (done) => <OpenSpeak key={k} pr={pr} onDone={done} />,
+    render: (done) => <OpenSpeak key={k} pr={pr} example={k === 0 ? OPEN_EXAMPLES[3] : null} onDone={done} />,
   }));
   return <AdventureSequence steps={steps} teacher={round3.teacher} level={3} noFill onFinish={onFinish} />;
 }
@@ -3975,7 +3989,7 @@ function Round4({ onFinish }) {
     vi: pr.place.vi,
     en: pr.place.en,
     badges: pr.badges.join(" "),
-    render: (done) => <OpenSpeak key={k} pr={pr} onDone={done} />,
+    render: (done) => <OpenSpeak key={k} pr={pr} example={k === 0 ? OPEN_EXAMPLES[4] : null} onDone={done} />,
   }));
   return <AdventureSequence steps={steps} teacher={round4.teacher} level={4} noFill onFinish={onFinish} />;
 }
@@ -4006,7 +4020,7 @@ function Round5({ onFinish }) {
     vi: pr.place.vi,
     en: pr.place.en,
     badges: pr.badges.join(" "),
-    render: (done) => <OpenSpeak key={k} pr={pr} onDone={done} />,
+    render: (done) => <OpenSpeak key={k} pr={pr} example={k === 0 ? OPEN_EXAMPLES[5] : null} onDone={done} />,
   }));
   return <AdventureSequence steps={steps} teacher={round5.teacher} level={5} noFill onFinish={onFinish} />;
 }

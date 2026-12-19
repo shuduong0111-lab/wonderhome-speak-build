@@ -29,6 +29,22 @@ export const L5_PROMPTS = [
   { place: { vi: "Hướng dẫn viên · Himalaya", en: "Tour guide · Himalayas" }, partner: "Anything else?", task: { vi: "Nói 1 điều cấm + 1 lý do.", en: "Say one rule + a reason." }, badges: ["walk alone", "dangerous"], frame: "You mustn't ... because ...", checks: [MUST, R("walk alone", "walk alone", /\b(walk|go)\b.*\balone\b/i), REASON, words(8)], model: "You mustn't walk alone because it is dangerous." },
   { place: { vi: "Kể về Vịnh Hạ Long", en: "Talk about Ha Long Bay" }, long: true, task: { vi: "Kể 3–4 câu từ ghi chú.", en: "Say 3–4 sentences from the notes." }, badges: ["Ha Long Bay", "Quang Ninh", "islands", "kayak", "seafood"], frame: "Ha Long Bay is in ... It has ... You can ...", checks: [R("Quang Ninh", "Quang Ninh", /\bquang ?ninh\b/i), R("islands", "islands", /\bisland/i), R("kayak", "kayak", /\bkayak/i), R("seafood", "seafood", /\bsea ?food\b/i), words(20)], model: "Ha Long Bay is in Quang Ninh Province. It has thousands of beautiful islands. You can go kayaking there. You should try the fresh seafood too." },
   { place: { vi: "Kể về Mũi Né", en: "Talk about Mui Ne" }, long: true, task: { vi: "Kể 3–4 câu từ ghi chú.", en: "Say 3–4 sentences from the notes." }, badges: ["Mui Ne", "Binh Thuan", "red sand dunes", "watch sunset", "sandboard"], frame: "Mui Ne is in ... It is famous for ... You can ...", checks: [R("Binh Thuan", "Binh Thuan", /\bbinh ?thuan\b/i), R("red sand dunes", "red sand dunes", /\bsand ?dunes?\b/i), R("watch the sunset", "watch the sunset", /\bsunset\b/i), R("sandboard", "sandboard", /\bsand ?board/i), words(20)], model: "Mui Ne is in Binh Thuan Province. It is famous for its red sand dunes. You can watch the sunset there. You can also go sandboarding." },
+  {
+    place: { vi: "Bắc cầu sang Level 6 · Nói nối các nhánh", en: "Bridge to Level 6 · Link the branches" },
+    long: true,
+    task: { vi: "Nói ~30 giây về Fansipan: mở bài → vị trí & đặc điểm → 1 nội quy → kết bài. Dùng First / Also / Finally để nối ý.", en: "Talk for ~30 seconds about Fansipan: opening → location & features → one rule → closing. Link ideas with First / Also / Finally." },
+    badges: ["Hello everyone…", "Fansipan · Lao Cai", "highest mountain", "warm clothes", "First / Also / Finally", "I love…"],
+    frame: "Hello everyone. Today I want to talk about … First, … Also, … Finally, … I love … very much.",
+    checks: [
+      R("Mở bài: Hello / Today I want to talk about", "Opening: Hello / Today I want to talk about", /\b(hello|hi everyone|today i (want|would like) to talk)\b/i),
+      R("Vị trí / đặc điểm: Lao Cai / highest / mountain", "Location / features: Lao Cai / highest / mountain", /\b(lao ?cai|highest|mountain)\b/i),
+      R("Từ nối: first / also / then / finally", "Linkers: first / also / then / finally", /\b(first(ly)?|also|then|after that|finally)\b/i),
+      R("Nội quy: must / mustn't / should", "A rule: must / mustn't / should", /\b(must|should)\b/i),
+      R("Kết bài: I love / Thank you", "Closing: I love / Thank you", /\b(i love|thank you|thanks)\b/i),
+      words(40),
+    ],
+    model: "Hello everyone. Today I want to talk about Fansipan. First, it is in Lao Cai Province and it is the highest mountain in Viet Nam. Also, it is very cold at the top, so you must bring warm clothes. You mustn't litter on the mountain. Finally, you can take a cable car and enjoy the view. I love Fansipan very much. Thank you!",
+  },
 ];
 
 /* Ví dụ mẫu hiện ở câu đầu mỗi Level (khác câu cần nói, để học sinh hiểu cách làm) */

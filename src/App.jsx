@@ -33,7 +33,7 @@ import {
 } from "./data/unit5Data.js";
 import { UI_STRINGS, fmtStr } from "./data/uiStrings.js";
 import { PREV_UNIT, UNIT_TITLES, UNIT_REVIEW } from "./data/handbookReview.js";
-import { L3_PROMPTS, L4_PROMPTS, L5_PROMPTS, OPEN_EXAMPLES } from "./data/openSpeaking.js";
+import { L3_PROMPTS, L4_PROMPTS, L5_PROMPTS, OPEN_EXAMPLES, checkSpeech } from "./data/openSpeaking.js";
 import { LEVEL_TEACHER, SCREEN_TEACHER, TEACHER_INTRO } from "./data/teachers.js";
 import { REGION_MAP_IMG, REGION_PLACES, REGION_TRAIL, LEVELS, LEVEL_OF_PLACE } from "./data/levels.js";
 import { speakVoice, stopVoice } from "./utils/voice.js";
@@ -847,7 +847,12 @@ function useSpeechRecorder() {
     }
     const segs = [...(st.segs || [])];
     if (st.interim && st.interim.trim()) segs.push({ text: st.interim, conf: null });
-    st.onDone && st.onDone({ text, segs, blob, url });
+    // các phương án thay thế của cả câu (phương án j của từng đoạn ghép lại)
+    const altList = st.alts || [];
+    const maxJ = altList.reduce((m, a) => Math.max(m, a.length), 0);
+    const alts = [];
+    for (let j = 1; j < maxJ; j++) alts.push(altList.map((a) => a[Math.min(j, a.length - 1)]).join(" ").trim());
+    st.onDone && st.onDone({ text, segs, blob, url, alts });
   }, []);
 
   const start = useCallback(
@@ -855,7 +860,7 @@ function useSpeechRecorder() {
       const st = s.current;
       if (st.active) return;
       stopSpeak();
-      Object.assign(st, { paused: false, active: true, keep: true, wantContinuous: continuous, final: "", interim: "", segs: [], chunks: [], onDone, onText, rec: null, media: null, stream: null, ac: null, diag: [], peak: 0, srErr: "", mediaErr: "", srEnded: false, onSrEnd: null, heard: false });
+      Object.assign(st, { paused: false, active: true, keep: true, wantContinuous: continuous, final: "", interim: "", segs: [], chunks: [], onDone, onText, rec: null, media: null, stream: null, ac: null, diag: [], alts: [], peak: 0, srErr: "", mediaErr: "", srEnded: false, onSrEnd: null, heard: false });
       setLive("");
       setError("");
       setErrCode("");
@@ -942,7 +947,9 @@ function useSpeechRecorder() {
         rec.lang = "en-US";
         rec.interimResults = true;
         rec.continuous = true; // không tự ngắt khi bạn ngập ngừng; dừng bằng nút hoặc tự dừng khi im lặng
-        rec.maxAlternatives = 1;
+        try {
+          rec.maxAlternatives = 5; // giữ phương án chính results[i][0]; các phương án khác chỉ dùng khi chấm tiêu chí
+        } catch {}
         const armSilence = () => {
           clearTimeout(st.silenceT);
           if (!st.wantContinuous) st.silenceT = setTimeout(() => st.active && finish(), 1800);
@@ -962,6 +969,9 @@ function useSpeechRecorder() {
             if (e.results[i].isFinal) {
               fin += `${t} `;
               st.segs.push({ text: t, conf: e.results[i][0].confidence });
+              const alts = [];
+              for (let j = 0; j < (e.results[i].length || 1); j++) if (e.results[i][j]) alts.push(e.results[i][j].transcript);
+              (st.alts = st.alts || []).push(alts);
             } else inter += t;
           }
           if (fin) st.final = `${st.final} ${fin}`.trim();
@@ -3485,12 +3495,17 @@ function OpenSpeak({ pr, onDone, example }) {
   const [showFrame, setShowFrame] = useState(false);
   const [best, setBest] = useState(null);
   const [tries, setTries] = useState(0);
-  const evalChecks = (txt) =>
-    pr.checks.map((c) => (c.minWords ? (txt || "").trim().split(/\s+/).filter(Boolean).length >= c.minWords : c.re.test(txt || "")));
-  const met = said == null ? pr.checks.map(() => false) : evalChecks(said);
-  const grade = (txt, demo = false) => {
+  const [alts, setAlts] = useState([]);
+  /* chấm trên phương án chính + các phương án thay thế; chuẩn hoá dấu nháy, dạng rút gọn; biến thể nghe nhầm "mustn't" */
+  const evalFull = (txt, al = []) => pr.checks.map((c) => checkSpeech(c, [txt || "", ...al], pr.model));
+  const evalChecks = (txt, al = []) => evalFull(txt, al).map((r) => r.ok);
+  const full = said == null ? pr.checks.map(() => ({ ok: false, fuzzy: false })) : evalFull(said, alts);
+  const met = full.map((r) => r.ok);
+  const fuzzyHit = full.some((r) => r.fuzzy);
+  const grade = (txt, demo = false, al = []) => {
     if (demo && !canUseDemoButton) return;
-    const r = evalChecks(txt);
+    setAlts(al);
+    const r = evalChecks(txt, al);
     const sc = r.filter(Boolean).length / r.length;
     setSaid(txt || "");
     setDemoRun(demo);
@@ -3518,7 +3533,7 @@ function OpenSpeak({ pr, onDone, example }) {
       mic.stop();
       return;
     }
-    mic.start({ continuous: !!pr.long, onDone: ({ text }) => grade(text) });
+    mic.start({ continuous: !!pr.long, onDone: ({ text, alts: al }) => grade(text, false, al || []) });
   };
   const nWords = said ? said.trim().split(/\s+/).filter(Boolean).length : 0;
   return (
@@ -3618,6 +3633,11 @@ function OpenSpeak({ pr, onDone, example }) {
               text={!said.trim() ? L("Chưa nghe rõ tiếng bạn — kiểm tra micro rồi thử lại nhé!", "I couldn't hear you yet — check your mic and try again!") : met.every(Boolean) ? L("Tuyệt vời! Bạn đã nói đủ mọi ý.", "Excellent! You covered every point.") : L("Oops! Try again? Thêm các ý còn xám nhé.", "Oops! Try again? Add the points still in grey.")}
             />
             <div className="text-sm font-bold"><span className="text-[#9A7B5E]">{L("Máy nghe được: ", "I heard: ")}</span>“{said || "…"}”</div>
+            {fuzzyHit && (
+              <div className="rounded-xl bg-[#FFF6E2] px-3 py-1.5 text-sm font-bold text-[#9A6A10]">
+                {L("Máy nghe gần giống “mustn't” — bạn thử đọc rõ nhẹ âm cuối /t/ hơn nhé.", "The computer heard something close to “mustn't” — try saying the final /t/ a little more clearly.")}
+              </div>
+            )}
             <div className="rounded-xl bg-[#F3F9FE] px-3 py-2 text-sm font-bold">
               <span className="text-[#3C6E91]">{L("Câu mẫu tham khảo: ", "Model answer: ")}</span>
               {pr.model}

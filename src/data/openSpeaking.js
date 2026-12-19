@@ -53,3 +53,57 @@ export const OPEN_EXAMPLES = {
   4: { badges: ["“Let's go swimming!”", "✓ agree", "⏰ time?"], answer: "Great idea! When shall we go?", note: { vi: "Lượt 1: đồng ý + hỏi giờ. Lượt 2: bạn tự rủ (let's / shall we / how about) + nơi + giờ.", en: "Turn 1: agree + ask the time. Turn 2: invite (let's / shall we / how about) + place + time." } },
   5: { badges: ["“Anything else?”", "suncream", "very sunny"], answer: "You must bring suncream because it is very sunny.", note: { vi: "Nói 2 vế liền nhau: lời khuyên (must / mustn't) + lý do (because / so …).", en: "Say two parts together: advice (must / mustn't) + a reason (because / so …)." } },
 };
+
+/* ---- Chuẩn hoá transcript trước khi chấm tiêu chí ---- */
+export function normSpeech(t) {
+  return String(t || "")
+    .toLowerCase()
+    .replace(/[’‘`´]/g, "'")
+    .replace(/[^a-z0-9'\s]/g, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+}
+const CONTRACT = [
+  [/\bmustn'?t\b/g, "must not"],
+  [/\bcan'?t\b/g, "cannot"],
+  [/\bdon'?t\b/g, "do not"],
+  [/\bdoesn'?t\b/g, "does not"],
+  [/\bisn'?t\b/g, "is not"],
+  [/\bit'?s\b/g, "it is"],
+  [/\blet'?s\b/g, "let us"],
+  [/\bi'?d\b/g, "i would"],
+];
+const expand = (t) => CONTRACT.reduce((x, [re, to]) => x.replace(re, to), t);
+const contract = (t) =>
+  t.replace(/\bmust not\b/g, "mustn't").replace(/\bcan not\b|\bcannot\b/g, "can't").replace(/\bdo not\b/g, "don't").replace(/\bit is\b/g, "it's").replace(/\blet us\b/g, "let's");
+/* Các dạng tương đương của 1 câu: chuẩn hoá, dạng đầy đủ, dạng rút gọn */
+export const speechForms = (t) => {
+  const n = normSpeech(t);
+  return [...new Set([n, expand(n), contract(expand(n))])];
+};
+
+/* Lỗi nhận diện hay gặp – CHỈ dùng khi câu đang kỳ vọng "mustn't" */
+const MUSTNT_ALIAS = /\b(mustnt|musnt|mustn|must and|must in|muslim|muslin|muscle|muscles)\b/;
+
+/* Chấm 1 tiêu chí trên nhiều phương án nhận diện. Trả { ok, fuzzy } */
+export function checkSpeech(c, candidates, model = "") {
+  const words = (x) => x.split(/\s+/).filter(Boolean).length;
+  let fuzzy = false;
+  for (const cand of candidates) {
+    for (const f of speechForms(cand)) {
+      if (c.minWords ? words(f) >= c.minWords : c.re.test(f)) return { ok: true, fuzzy: false };
+    }
+  }
+  const wantsMustnt = !!c.re && c.re.test("must not") && /mustn'?t|must not/i.test(model);
+  if (wantsMustnt) {
+    for (const cand of candidates) {
+      const n = normSpeech(cand);
+      if (MUSTNT_ALIAS.test(n)) {
+        // thay biến thể nghe nhầm bằng "mustn't" rồi chấm lại tiêu chí
+        const fixed = n.replace(MUSTNT_ALIAS, "mustn't");
+        if (speechForms(fixed).some((f) => c.re.test(f))) fuzzy = true;
+      }
+    }
+  }
+  return { ok: fuzzy, fuzzy };
+}
